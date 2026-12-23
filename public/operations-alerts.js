@@ -7,10 +7,10 @@
  const date=x=>fdate(x,true);
  const imageFile=async file=>file&&file.size?OS.compressImage(file):null;
  const photoLabel=x=>({problema:'Problema reportado',solucion:'Foto del trabajo',remito:'Remito',firma:'Firma'}[x.tipo]||x.tipo)+(x.detalle?(x.tipo==='firma'?': ':' · ')+x.detalle:'');
- OS.actions.viewPhoto=async index=>{
-   const x=openTask?.adjuntos?.[Number(index)];if(!x)return;
+ OS.actions.viewPhoto=async index=>{const x=openTask?.adjuntos?.[Number(index)];if(x)showPhoto(x.url,photoLabel(x));};
+ const showPhoto=(url,label)=>{
    const view=document.createElement('button');view.type='button';view.className='photo-view';view.setAttribute('aria-label','Cerrar imagen');
-   view.innerHTML='<img src="'+E(x.url)+'" alt="'+E(photoLabel(x))+'"><span>'+E(photoLabel(x))+' · tocá para cerrar</span>';
+   view.innerHTML='<img src="'+E(url)+'" alt="'+E(label)+'"><span>'+E(label)+' · tocá para cerrar</span>';
    view.onclick=()=>view.remove();document.body.appendChild(view);view.focus();
  };
  OS.actions.newAlert=async()=>{
@@ -47,10 +47,11 @@
    const all=roomsOf(a);if(!all.length)return '';
    const items=itemsOf(a),many=items.length>1,rooms=many?roomsOf(a,activeItem):all,done=completeCount(all),started=all.some(x=>x.done);
    const canMark=['asignada','en_proceso'].includes(a.estado)&&(isManager()||(isMaint()&&Number(a.asignado_a)===Number(S.user.id)));
+   const noted=new Map();(a.novedades||[]).forEach(n=>{if(n.tipo!=='comentario'||!noted.has(n.ubicacion_id))noted.set(n.ubicacion_id,n.tipo==='comentario'?'noted':'noted trouble');});
    const chip=x=>{
      const name=String(x.nombre).replace(/^habitación\s+/i,'');
      const info=x.rows.map(r=>(many||r.equipo?itemName(r.equipo)+': ':'')+(r.hecho_at?'hecho por '+(r.hecho_nombre||'—')+' · '+fdate(r.hecho_at,true):'pendiente')).join('\n');
-     return '<button type="button" class="room-chip'+(x.complete?' done':x.done?' part':'')+'" data-action="toggleRoom" data-id="'+E(a.id+':'+x.ubicacion_id)+'" aria-pressed="'+x.complete+'" title="'+E(info)+'"'+(canMark?'':' disabled')+'>'+(x.complete?'✓ ':'')+E(name)+(x.done&&!x.complete?'<small>'+x.done+'/'+x.rows.length+'</small>':'')+'</button>';
+     return '<button type="button" class="room-chip'+(x.complete?' done':x.done?' part':'')+(noted.has(x.ubicacion_id)?' '+noted.get(x.ubicacion_id):'')+'" data-action="toggleRoom" data-id="'+E(a.id+':'+x.ubicacion_id)+'" aria-pressed="'+x.complete+'" title="'+E(info)+'"'+(canMark?'':' disabled')+'>'+(x.complete?'✓ ':'')+E(name)+(x.done&&!x.complete?'<small>'+x.done+'/'+x.rows.length+'</small>':'')+'</button>';
    };
    const tab=(label,index,active,list)=>'<button type="button" class="item-tab'+(active?' active':'')+'" data-action="checkItem" data-id="'+index+'" aria-pressed="'+active+'">'+E(label)+'<small>'+completeCount(list)+'/'+list.length+'</small></button>';
    const tabs=many?'<div class="item-tabs">'+items.map((x,i)=>tab(itemName(x),i,activeItem===x,roomsOf(a,x))).join('')+tab('Toda la habitación',-1,activeItem===null,all)+'</div>':'';
@@ -61,6 +62,46 @@
      (canMark?'<p class="muted small">'+E(help)+' Se guarda al instante; si te equivocás, volvé a tocarla.</p>':a.estado==='nueva'?'<p class="muted small">Para marcar habitaciones, primero hay que tomar o asignar la tarea.</p>':'')+
      groups.map(g=>'<div class="room-floor"><span>'+E(g[0])+'</span><small>'+completeCount(g[1])+' / '+g[1].length+'</small></div><div class="room-grid">'+g[1].map(chip).join('')+'</div>').join('');
  }
+ // Comentarios, fotos y problemas de cada habitación, debajo de la lista.
+ let lastRoom='';
+ const noteTypes=[['comentario','Comentario','Cómo quedó o qué pasa'],['problema','Problema de este trabajo','Queda en esta tarea y avisa a jefatura'],['ajeno','Otro problema','Crea una incidencia nueva para la habitación']];
+ const canNote=a=>['asignada','en_proceso'].includes(a.estado)&&(isManager()||(isMaint()&&Number(a.asignado_a)===Number(S.user.id)));
+ function roomNotes(a,form=false){
+   if(!(a.lugares||[]).length)return '';
+   const list=a.novedades||[];if(!list.length&&!canNote(a))return '';
+   const labels={comentario:'Comentario',problema:'Problema del trabajo',ajeno:'Otro problema'};
+   const rows=list.map(n=>'<div class="room-note '+E(n.tipo)+'"><strong>'+E(n.habitacion)+' · '+labels[n.tipo]+'</strong>'+(n.texto?'<p>'+E(n.texto)+'</p>':'')+'<small>'+e(n.usuario_nombre)+' · '+date(n.created_at)+'</small>'+
+     (n.tiene_foto||n.nueva_alerta_id?'<div class="row-actions">'+(n.tiene_foto?'<button type="button" class="btn btn-sm btn-soft" data-action="notePhoto" data-id="'+E(n.id)+'">Ver foto</button>':'')+(n.nueva_alerta_id?'<button type="button" class="btn btn-sm btn-soft" data-action="alertDetail" data-id="'+E(n.nueva_alerta_id)+'">'+E(n.nueva_codigo)+' · '+E(OS.status(n.nueva_estado))+'</button>':'')+'</div>':'')+'</div>').join('');
+   const editor=form?'<div class="note-form"><div class="form-grid">'+
+     select('Habitación','nota_lugar',roomsOf(a).map(x=>[x.ubicacion_id,x.nombre]),lastRoom)+
+     '<fieldset class="field span2 month-picker"><legend>¿Qué querés contar?</legend><div class="note-types">'+noteTypes.map((x,i)=>'<label><input type="radio" name="nota_tipo" value="'+x[0]+'"'+(i?'':' checked')+'><span>'+x[1]+'<small>'+x[2]+'</small></span></label>').join('')+'</div></fieldset>'+
+     textarea('Descripción','nota_texto')+
+     '<div class="field span2"><label for="nota-foto">Foto (opcional)</label><input id="nota-foto" type="file" name="nota_foto" accept="image/*"></div>'+
+     '<div class="span2" data-priority hidden>'+select('Urgencia de la incidencia nueva','nota_prioridad',['urgente','alta','media','baja'],'media')+'</div>'+
+     '</div><div class="row-actions"><button type="button" class="btn btn-soft" data-action="cancelNote">Cancelar</button><button type="button" class="btn btn-primary" data-action="saveNote">Guardar</button></div></div>':
+     canNote(a)?'<button type="button" class="btn btn-soft" data-action="openNote">+ Comentario, foto o problema</button>':'';
+   return '<div class="overline section-label">NOVEDADES POR HABITACIÓN'+(list.length?' · '+list.length:'')+'</div>'+editor+rows;
+ }
+ const drawNotes=(form=false)=>{const box=document.getElementById('room-notes');if(box&&openTask)box.innerHTML=roomNotes(openTask,form);return box;};
+ OS.actions.openNote=async()=>{const box=drawNotes(true);box?.querySelector('.note-form')?.scrollIntoView({block:'nearest'});};
+ OS.actions.cancelNote=async()=>{drawNotes();};
+ OS.actions.notePhoto=async nid=>{
+   const n=openTask?.novedades?.find(x=>String(x.id)===nid);if(!n)return;
+   const {url}=await api('/alertas/'+openTask.id+'/novedades/'+nid+'/foto');showPhoto(url,n.habitacion+(n.texto?' · '+n.texto.slice(0,120):''));
+ };
+ OS.actions.saveNote=async()=>{
+   const a=openTask,form=document.getElementById('dialog-form'),button=form?.querySelector('[data-action="saveNote"]');if(!a||!button||button.disabled)return;
+   const f=form.elements;button.disabled=true;
+   try{
+     const file=f.nota_foto.files[0],foto=await imageFile(file);
+     const saved=await call('/alertas/'+a.id+'/novedades',{ubicacion_id:Number(f.nota_lugar.value),tipo:f.nota_tipo.value,texto:f.nota_texto.value,foto,prioridad:f.nota_prioridad.value});
+     a.novedades=saved.novedades;
+     toast(saved.nueva_codigo?'Se creó la incidencia '+saved.nueva_codigo:'Novedad guardada');
+     if(openTask!==a)return;
+     drawNotes();const box=document.getElementById('room-checklist');if(box)box.innerHTML=checklist(a);
+   }catch(error){button.disabled=false;throw error;}
+ };
+ document.addEventListener('change',ev=>{if(ev.target.name==='nota_tipo')ev.target.form.querySelector('[data-priority]').hidden=ev.target.value!=='ajeno';});
  OS.actions.checkItem=async(index)=>{
    const box=document.getElementById('room-checklist');if(!box||!openTask)return;
    activeItem=Number(index)<0?null:itemsOf(openTask)[Number(index)];
@@ -71,6 +112,7 @@
    const item=itemsOf(a).length>1?activeItem:null;
    const room=roomsOf(a,item).find(x=>String(x.ubicacion_id)===place),chip=document.querySelector('.room-chip[data-id="'+key+'"]');
    if(!room)return;
+   lastRoom=place;
    if(chip)chip.disabled=true;
    let saved;
    try{saved=await call('/alertas/'+id+'/lugares/'+place,{hecho:!room.complete,...(item===null?{}:{equipo:item})},'PATCH');}
@@ -113,7 +155,7 @@
      detail('Asignado a',a.asignado_nombre||'Pendiente'),detail('Equipo',a.equipo_nombre?(a.equipo_codigo+' · '+a.equipo_nombre):'Sin asociar'),
      detail('Plazo',a.vence_at?(a.inicia_el?'Del '+fdate(a.inicia_el)+' al '+date(a.vence_at):'Hasta '+date(a.vence_at)):'Sin plazo'),detail('Fecha',date(a.created_at)),
      ...(a.verificada_at?[detail('Verificó',a.verificado_nombre||'Supervisión'),detail('Resultado de revisión',a.verificacion_nota||'Aprobado')]:[])
-   ].join('')+'</div><div class="overline section-label">DESCRIPCIÓN</div><div class="detail-desc">'+e(humanText(a.descripcion))+'</div><div id="room-checklist">'+checklist(a)+'</div>'+
+   ].join('')+'</div><div class="overline section-label">DESCRIPCIÓN</div><div class="detail-desc">'+e(humanText(a.descripcion))+'</div><div id="room-checklist">'+checklist(a)+'</div><div id="room-notes">'+roomNotes(a)+'</div>'+
     (isMaint()&&['nueva','asignada','en_proceso'].includes(a.estado)?'<p class="muted small close-rules">Para cerrar se pide: '+e(OS.rulesText(a.cierre))+'.</p>':'')+
     ((a.cierre_datos||[]).length?'<div class="overline section-label">DATOS DEL TRABAJO</div><div class="detail-grid">'+a.cierre_datos.map(x=>detail(x.nombre,x.valor)).join('')+'</div>':'')+
     (gallery?'<div class="overline section-label">FOTOS, REMITO Y FIRMA</div><div class="incident-gallery">'+gallery+'</div>':'')+

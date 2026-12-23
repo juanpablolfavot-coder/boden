@@ -200,6 +200,20 @@ h1{font-size:clamp(27px,2.9vw,37px);font-weight:400;line-height:1.25;letter-spac
 .item-tab.active small{color:#e4dbd0}
 .room-chip small{display:block;font-size:11px}
 .room-chip.part{background:#f6ecd2;border-color:#cdb270;color:#6b5418}
+.room-chip{position:relative}
+.room-chip.noted::after{content:'';position:absolute;top:4px;right:4px;width:8px;height:8px;border-radius:50%;background:#41627e}
+.room-chip.trouble::after{background:#a8412f}
+.room-note{padding:12px 0;border-bottom:1px solid #efe9e2;font-size:13px;color:#4a4037}
+.room-note strong{font-weight:500}
+.room-note.problema strong,.room-note.ajeno strong{color:#9c4939}
+.room-note p{margin:4px 0;white-space:pre-line;overflow-wrap:anywhere}
+.room-note small{color:#817568;font-size:12px}
+.room-note .row-actions,.note-form>.row-actions{margin-top:10px}
+.note-form{padding:16px;margin-bottom:12px;border:1px solid #e4dbd0;background:#fbf8f4}
+.month-picker input[type="radio"]{width:16px;height:16px;min-height:0;margin:0;padding:0;flex:none}
+.month-picker>.note-types{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+.note-types small{display:block;margin-top:2px;color:#817568;font-size:11px}
+[data-priority][hidden]{display:none}
 .evidence-thumbs{display:flex;flex-wrap:wrap;gap:8px}
 .evidence-thumbs:not(:empty){margin-top:10px}
 .evidence-thumb{position:relative;width:84px;height:84px;border:1px solid #e4dbd0}

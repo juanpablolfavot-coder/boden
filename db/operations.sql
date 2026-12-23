@@ -95,6 +95,20 @@ ALTER TABLE mantenimiento_anual ADD COLUMN IF NOT EXISTS cierre JSONB;
 ALTER TABLE alertas ADD COLUMN IF NOT EXISTS cierre JSONB;
 ALTER TABLE alertas ADD COLUMN IF NOT EXISTS cierre_datos JSONB NOT NULL DEFAULT '[]'::jsonb;
 
+-- Lo que el operario cuenta de cada habitación: comentario, problema o foto.
+CREATE TABLE IF NOT EXISTS alerta_novedades (
+  id BIGSERIAL PRIMARY KEY,
+  alerta_id INTEGER NOT NULL REFERENCES alertas(id) ON DELETE CASCADE,
+  ubicacion_id INTEGER NOT NULL REFERENCES ubicaciones(id),
+  usuario_id INTEGER REFERENCES usuarios(id),
+  tipo TEXT NOT NULL CHECK (tipo IN ('comentario','problema','ajeno')),
+  texto TEXT NOT NULL DEFAULT '',
+  foto TEXT,
+  nueva_alerta_id INTEGER REFERENCES alertas(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_alerta_novedades_alerta ON alerta_novedades(alerta_id);
+
 CREATE TABLE IF NOT EXISTS mantenimiento_anual_ejecuciones (
   id BIGSERIAL PRIMARY KEY,
   plan_id BIGINT NOT NULL REFERENCES mantenimiento_anual(id) ON DELETE CASCADE,

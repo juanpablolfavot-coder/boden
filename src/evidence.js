@@ -68,4 +68,4 @@ async function saveEvidence(client, alertaId, evidence) {
   }
 }
 
-module.exports = { cleanNames, validateRules, validateEvidence, saveEvidence };
+module.exports = { isImage, cleanNames, validateRules, validateEvidence, saveEvidence };

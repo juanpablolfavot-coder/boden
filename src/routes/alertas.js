@@ -5,6 +5,7 @@ const { maintenanceUserIds } = require('../push');
 const { notify, audit } = require('../notifications');
 const { validateTransition } = require('../maintenance-policy');
 const { validateEvidence, saveEvidence } = require('../evidence');
+const { validateNote, listNotes } = require('../room-notes');
 const { PROGRESS_COLUMNS, listChecklist, validateMark } = require('../room-checklist');
 
 const router = express.Router();
@@ -128,6 +129,7 @@ router.get('/:id', auth, async (req, res) => {
   );
   alerta.adjuntos = adj.rows;
   alerta.lugares = alerta.lugares_total ? await listChecklist(pool, alerta.id) : [];
+  alerta.novedades = alerta.lugares_total ? await listNotes(pool, alerta.id) : [];
   res.json(alerta);
 });
 
@@ -228,6 +230,83 @@ router.patch('/:id/lugares/:lugar', auth, requireRole('mantenimiento', 'jefe_man
     res.status(500).json({ error: 'No se pudo guardar el avance' });
   } finally {
     client.release();
+  }
+});
+
+// POST /api/alertas/:id/novedades  { ubicacion_id, tipo, texto, foto, prioridad }
+router.post('/:id/novedades', auth, requireRole('mantenimiento', 'jefe_mantenimiento', 'admin'), async (req, res) => {
+  if (!/^\d{1,9}$/.test(req.params.id)) return res.status(400).json({ error: 'Datos inválidos' });
+  const note = validateNote(req.body);
+  if (!note.ok) return res.status(note.status).json({ error: note.error });
+  const n = note.value;
+  const client = await pool.connect();
+  let alerta, lugar, nueva, novedades;
+  try {
+    await client.query('BEGIN');
+    alerta = (await client.query('SELECT * FROM alertas WHERE id=$1 FOR UPDATE', [req.params.id])).rows[0];
+    const check = alerta ? validateMark(req.user, alerta) : { ok: false, status: 404, error: 'No encontrada' };
+    lugar = check.ok && (await client.query(
+      'SELECT u.id,u.nombre FROM ubicaciones u WHERE u.id=$2 AND EXISTS (SELECT 1 FROM alerta_lugares l WHERE l.alerta_id=$1 AND l.ubicacion_id=u.id)',
+      [alerta.id, n.ubicacion_id]
+    )).rows[0];
+    if (!check.ok || !lugar) {
+      await client.query('ROLLBACK');
+      return res.status(check.ok ? 404 : check.status).json({ error: check.ok ? 'Esa habitación no es parte de la tarea' : check.error });
+    }
+    if (n.tipo === 'ajeno') {
+      const origen = `BODEN-${String(alerta.numero).padStart(4, '0')} · ${alerta.titulo}`;
+      const titulo = n.texto.split('\n')[0];
+      nueva = (await client.query(
+        `INSERT INTO alertas(numero,titulo,descripcion,ubicacion_id,prioridad,reportado_por)
+         VALUES(nextval('alerta_numero_seq'),$1,$2,$3,$4,$5) RETURNING id,numero,titulo`,
+        [titulo.length > 90 ? `${titulo.slice(0, 87)}…` : titulo, `${n.texto}\n\nDetectado durante la tarea ${origen}.`, lugar.id, n.prioridad, req.user.id]
+      )).rows[0];
+      await registrarHistorial(nueva.id, 'Alerta creada', req.user.id, `Detectada durante ${origen}`, client);
+      if (n.foto) await client.query("INSERT INTO adjuntos(alerta_id,url,tipo) VALUES($1,$2,'problema')", [nueva.id, n.foto]);
+    }
+    // La foto de un problema ajeno vive en su incidencia: no se guarda dos veces.
+    const saved = await client.query(
+      `INSERT INTO alerta_novedades(alerta_id,ubicacion_id,usuario_id,tipo,texto,foto,nueva_alerta_id)
+       VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
+      [alerta.id, lugar.id, req.user.id, n.tipo, n.texto, nueva ? null : n.foto, nueva?.id || null]
+    );
+    await audit(client, 'alerta', alerta.id, `habitacion_${n.tipo}`, req.user.id, { novedad_id: saved.rows[0].id, ubicacion_id: lugar.id, nueva_alerta_id: nueva?.id || null });
+    novedades = await listNotes(client, alerta.id);
+    await client.query('COMMIT');
+  } catch (e) {
+    await client.query('ROLLBACK');
+    console.error(e);
+    return res.status(500).json({ error: 'No se pudo guardar' });
+  } finally {
+    client.release();
+  }
+  // Lo guardado ya está firme: si falla un aviso no se le informa error al operario.
+  try {
+    const managers = await pool.query("SELECT id FROM usuarios WHERE activo AND rol IN ('jefe_mantenimiento','admin')");
+    const managerIds = managers.rows.map(x => x.id).filter(x => x !== Number(req.user.id));
+    if (nueva) {
+      const ids = [...await maintenanceUserIds(), ...managerIds].filter(x => x !== Number(req.user.id));
+      await notify(ids, { key: `alerta-nueva-${nueva.id}`, title: n.prioridad === 'urgente' ? '🔴 Alerta URGENTE' : 'Nueva alerta', body: `BODEN-${String(nueva.numero).padStart(4, '0')} · ${nueva.titulo} (${lugar.nombre})`, url: '/' });
+    } else if (n.tipo === 'problema') {
+      await notify(managerIds, { key: `novedad-${novedades[0].id}`, title: `Problema en ${lugar.nombre}`, body: `${alerta.titulo} · ${n.texto.slice(0, 120)}`, url: '/' });
+    }
+  } catch (e) { console.error('[BODEN] Aviso de novedad:', e.message); }
+  res.status(201).json({ novedades, nueva_codigo: nueva ? `BODEN-${String(nueva.numero).padStart(4, '0')}` : null });
+});
+
+// GET /api/alertas/:id/novedades/:nid/foto
+router.get('/:id/novedades/:nid/foto', auth, async (req, res) => {
+  if (![req.params.id, req.params.nid].every(x => /^\d{1,9}$/.test(x))) return res.status(400).json({ error: 'Datos inválidos' });
+  try {
+    const alerta = await getAlerta(req.params.id);
+    if (!alerta) return res.status(404).json({ error: 'No encontrada' });
+    if (!canSeeAlert(req.user, alerta)) return res.status(403).json({ error: 'No tenés acceso a esta alerta' });
+    const { rows } = await pool.query('SELECT foto FROM alerta_novedades WHERE id=$1 AND alerta_id=$2 AND foto IS NOT NULL', [req.params.nid, alerta.id]);
+    if (!rows[0]) return res.status(404).json({ error: 'Sin foto' });
+    res.json({ url: rows[0].foto });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: 'No se pudo cargar la foto' });
   }
 });
 
