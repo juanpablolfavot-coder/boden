@@ -65,6 +65,9 @@ CREATE TABLE IF NOT EXISTS adjuntos (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- problema | solucion | remito | firma. En detalle va el nombre de quien firmó.
+ALTER TABLE adjuntos ADD COLUMN IF NOT EXISTS detalle TEXT;
+
 CREATE TABLE IF NOT EXISTS push_subscriptions (
   id         SERIAL PRIMARY KEY,
   usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,

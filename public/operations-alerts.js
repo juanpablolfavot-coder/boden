@@ -5,13 +5,13 @@
  const call=(path,body,method='POST')=>api(path,{method,body:JSON.stringify(body)});
  const e=x=>E(x??'—');
  const date=x=>fdate(x,true);
- const imageFile=async file=>{
-   if(!file || !file.size)return null;
-   if(!file.type.startsWith('image/'))throw Error('Solo se admiten imágenes.');
-   if(file.size>2500000)throw Error('La fotografía supera 2,5 MB; reducí su tamaño.');
-   return new Promise((resolve,reject)=>{
-     const r=new FileReader();r.onload=()=>resolve(String(r.result));r.onerror=()=>reject(Error('No se pudo leer la imagen'));r.readAsDataURL(file);
-   });
+ const imageFile=async file=>file&&file.size?OS.compressImage(file):null;
+ const photoLabel=x=>({problema:'Problema reportado',solucion:'Foto del trabajo',remito:'Remito',firma:'Firma'}[x.tipo]||x.tipo)+(x.detalle?(x.tipo==='firma'?': ':' · ')+x.detalle:'');
+ OS.actions.viewPhoto=async index=>{
+   const x=openTask?.adjuntos?.[Number(index)];if(!x)return;
+   const view=document.createElement('button');view.type='button';view.className='photo-view';view.setAttribute('aria-label','Cerrar imagen');
+   view.innerHTML='<img src="'+E(x.url)+'" alt="'+E(photoLabel(x))+'"><span>'+E(photoLabel(x))+' · tocá para cerrar</span>';
+   view.onclick=()=>view.remove();document.body.appendChild(view);view.focus();
  };
  OS.actions.newAlert=async()=>{
    const catalog=S.cat||await api('/catalogos');S.cat=catalog;
@@ -23,7 +23,7 @@
      select('Tipo de incidencia','categoria_id',opts(catalog.categorias,'Sin categoría')),
      (equipment.length?select('Equipo o instalación (opcional)','equipo_id',opts(equipment,'Sin equipo asociado')):''),
      textarea('Descripción del desperfecto','descripcion'),
-     '<div class="field span2"><label>Fotografía (opcional, máx. 2,5 MB)</label><input type="file" name="archivo_foto" accept="image/*" capture="environment"></div>',
+     '<div class="field span2"><label>Fotografía (opcional)</label><input type="file" name="archivo_foto" accept="image/*" capture="environment"></div>',
      (isManager()?'<div class="field span2"><label class="check-line"><input type="checkbox" name="vip" value="true"><span>Área sensible / habitación VIP</span></label></div>':'')
    ),async(b,form)=>{
      if(!b.ubicacion_id)throw Error('Seleccioná el lugar de la incidencia');
@@ -96,8 +96,8 @@
    const notes=(history||[]).length?history.map(x=>
      '<div class="activity"><div class="activity-symbol">'+I('clock')+'</div><div class="activity-main"><strong>'+e(x.evento)+'</strong><small>'+e(x.usuario_nombre||'Sistema')+' · '+date(x.created_at)+(x.nota?' · '+e(x.nota):'')+'</small></div></div>'
    ).join(''):'<p class="muted small">Sin movimientos todavía.</p>';
-   const gallery=(a.adjuntos||[]).filter(x=>typeof x.url==='string'&&x.url.startsWith('data:image/')).map(x=>
-     '<div class="incident-photo"><img src="'+E(x.url)+'" alt="Fotografía de '+E(x.tipo)+'" loading="lazy"><span>'+e(x.tipo)+'</span></div>'
+   const gallery=(a.adjuntos||[]).map((x,i)=>String(x.url||'').startsWith('data:image/')?
+     '<button type="button" class="incident-photo'+(['remito','firma'].includes(x.tipo)?' whole':'')+'" data-action="viewPhoto" data-id="'+i+'"><img src="'+E(x.url)+'" alt="'+E(photoLabel(x))+'" loading="lazy"><span>'+E(photoLabel(x))+'<small>'+date(x.created_at)+'</small></span></button>':''
    ).join('');
    const actions='<div class="row-actions incident-actions">'+
      (isMaint()&&a.estado==='nueva'?'<button class="btn btn-primary" data-action="alertTake" data-id="'+id+'">Tomar aviso</button>':'')+
@@ -114,7 +114,7 @@
      detail('Plazo',a.vence_at?(a.inicia_el?'Del '+fdate(a.inicia_el)+' al '+date(a.vence_at):'Hasta '+date(a.vence_at)):'Sin plazo'),detail('Fecha',date(a.created_at)),
      ...(a.verificada_at?[detail('Verificó',a.verificado_nombre||'Supervisión'),detail('Resultado de revisión',a.verificacion_nota||'Aprobado')]:[])
    ].join('')+'</div><div class="overline section-label">DESCRIPCIÓN</div><div class="detail-desc">'+e(humanText(a.descripcion))+'</div><div id="room-checklist">'+checklist(a)+'</div>'+
-    (gallery?'<div class="overline section-label">FOTOGRAFÍAS</div><div class="incident-gallery">'+gallery+'</div>':'')+
+    (gallery?'<div class="overline section-label">FOTOS, REMITO Y FIRMA</div><div class="incident-gallery">'+gallery+'</div>':'')+
     '<div class="overline section-label">HISTORIAL DE LA INCIDENCIA</div><div class="incident-history">'+notes+'</div>'+actions,null);
  };
  OS.actions.alertAssign=async(id)=>{

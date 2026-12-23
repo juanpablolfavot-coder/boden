@@ -1,4 +1,5 @@
 'use strict';
+const {validateEvidence}=require('./evidence');
 const MANAGER_ROLES=new Set(['jefe_mantenimiento','admin']);
 function isManager(role){return MANAGER_ROLES.has(role);}
 function canWorkOnAlert(user,alert){return isManager(user.rol)||(user.rol==='mantenimiento'&&Number(alert.asignado_a)===Number(user.id));}
@@ -10,7 +11,7 @@ function validateTransition(user,alert,action,evidence={}){
  if(['en_proceso','pausar','resuelta'].includes(action)&&!canWorkOnAlert(user,alert))return{ok:false,status:403,error:'La tarea debe estar asignada a este técnico'};
  const missing=Number(alert.lugares_total||0)-Number(alert.lugares_hechos||0);
  if(action==='resuelta'&&missing>0&&!isManager(user.rol))return{ok:false,status:409,error:missing===1?'Falta completar 1 habitación':`Faltan completar ${missing} habitaciones`};
- if(action==='resuelta'){const note=String(evidence.nota||'').trim(),hasPhoto=typeof evidence.foto==='string'&&evidence.foto.startsWith('data:image/');if(note.length<5)return{ok:false,status:400,error:'Documentá el trabajo realizado y el resultado'};if(!hasPhoto)return{ok:false,status:400,error:'Adjuntá una fotografía como evidencia del trabajo'};}
+ if(action==='resuelta'){const note=String(evidence.nota||'').trim();if(note.length<5)return{ok:false,status:400,error:'Documentá el trabajo realizado y el resultado'};const proof=validateEvidence(evidence);if(!proof.ok)return proof;}
  if(action==='rechazar'&&String(evidence.nota||'').trim().length<5)return{ok:false,status:400,error:'Indicá el motivo del rechazo'};
  return{ok:true};
 }

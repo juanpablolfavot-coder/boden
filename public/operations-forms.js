@@ -88,13 +88,9 @@ OS.actions.finishPreventive=async(id)=>{
  field('Duración total (minutos)','duracion_min','number','30','min="0" required'),
  textarea('Descripción de la intervención','descripcion',p.instrucciones||''),
  '<div class="field span2"><label>Resultado / observaciones *</label><textarea name="resultado" rows="3" required minlength="5"></textarea></div>',
- '<div class="field span2"><label>Fotografía de evidencia *</label><input type="file" name="archivo_foto" accept="image/*" capture="environment" required></div>');
+ OS.evidenceFields());
  modal('Completar preventivo',fields,async(b,form)=>{
-  const file=form.querySelector('input[name="archivo_foto"]')?.files?.[0];
-  if(!file||!file.type.startsWith('image/'))throw Error('Adjuntá una fotografía de evidencia');
-  if(file.size>2500000)throw Error('La fotografía supera 2,5 MB');
-  const foto=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result));r.onerror=()=>reject(Error('No se pudo leer la fotografía'));r.readAsDataURL(file);});
-  return post('/preventivos/'+id+'/completar',{...b,foto});
+  return post('/preventivos/'+id+'/completar',{...b,...OS.readEvidence(form)});
  },'Enviar a supervisión');
 };
 // Sugerencias iniciales; se suman solas las que se escriban en otras actividades.
@@ -295,13 +291,9 @@ OS.actions.alertResolve=async(id)=>{
  OS.close();
  modal('Enviar a verificación',(missing?'<p class="red-text">'+text+'. Si seguís, la tarea se envía incompleta.</p>':'')+grid(
   textarea('Trabajo realizado y resultado *','nota'),
-  '<div class="field span2"><label>Fotografía de evidencia *</label><input type="file" name="archivo_foto" accept="image/*" capture="environment" required></div>'
+  OS.evidenceFields()
  ),async(b,form)=>{
-  const file=form.querySelector('input[name="archivo_foto"]')?.files?.[0];
-  if(!file||!file.type.startsWith('image/'))throw Error('Adjuntá una fotografía de evidencia');
-  if(file.size>2500000)throw Error('La fotografía supera 2,5 MB');
-  const foto=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result));r.onerror=()=>reject(Error('No se pudo leer la fotografía'));r.readAsDataURL(file);});
-  return patch('/alertas/'+id+'/estado',{estado:'resuelta',nota:b.nota,foto});
+  return patch('/alertas/'+id+'/estado',{estado:'resuelta',nota:b.nota,...OS.readEvidence(form)});
  },'Enviar a supervisión');
 };
 OS.actions.newWorkForAlert=async(id)=>{

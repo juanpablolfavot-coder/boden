@@ -4,6 +4,7 @@ const { auth, requireRole } = require('../auth');
 const { maintenanceUserIds } = require('../push');
 const { notify, audit } = require('../notifications');
 const { validateTransition } = require('../maintenance-policy');
+const { validateEvidence, saveEvidence } = require('../evidence');
 const { PROGRESS_COLUMNS, listChecklist, validateMark } = require('../room-checklist');
 
 const router = express.Router();
@@ -122,7 +123,7 @@ router.get('/:id', auth, async (req, res) => {
   if (!alerta) return res.status(404).json({ error: 'Alerta no encontrada' });
   if (!canSeeAlert(req.user, alerta)) return res.status(403).json({ error: 'No tenés acceso a esta alerta' });
   const adj = await pool.query(
-    'SELECT url, tipo, created_at FROM adjuntos WHERE alerta_id = $1 ORDER BY created_at',
+    'SELECT url, tipo, detalle, created_at FROM adjuntos WHERE alerta_id = $1 ORDER BY created_at, id',
     [req.params.id]
   );
   alerta.adjuntos = adj.rows;
@@ -232,12 +233,12 @@ router.patch('/:id/lugares/:lugar', auth, requireRole('mantenimiento', 'jefe_man
 
 // PATCH /api/alertas/:id/estado  (en_proceso | resuelta | cerrada | cancelada | reabrir)
 router.patch('/:id/estado', auth, requireRole('mantenimiento', 'jefe_mantenimiento', 'admin'), async (req, res) => {
-  const { estado, nota, foto } = req.body || {};
+  const { estado, nota } = req.body || {};
   const alerta = await getAlerta(req.params.id);
   if (!alerta) return res.status(404).json({ error: 'No encontrada' });
 
   const action = estado === 'cerrada' ? 'aprobar' : estado;
-  const check = validateTransition(req.user, alerta, action, { nota, foto });
+  const check = validateTransition(req.user, alerta, action, req.body || {});
   if (!check.ok) return res.status(check.status).json({ error: check.error });
   const transiciones = {
     en_proceso: { set: `estado='en_proceso'`, ev: 'Trabajo iniciado' },
@@ -257,9 +258,7 @@ router.patch('/:id/estado', auth, requireRole('mantenimiento', 'jefe_mantenimien
     await client.query(`UPDATE alertas SET ${t.set} WHERE id = $1`, params);
     await registrarHistorial(alerta.id, t.ev, req.user.id, nota || null, client);
     await audit(client,'alerta',alerta.id,action,req.user.id,{nota:nota||null});
-    if (estado === 'resuelta' && foto && typeof foto === 'string' && foto.startsWith('data:image')) {
-      await client.query('INSERT INTO adjuntos (alerta_id, url, tipo) VALUES ($1,$2,$3)', [alerta.id, foto, 'solucion']);
-    }
+    if (action === 'resuelta') await saveEvidence(client, alerta.id, validateEvidence(req.body).value);
     if (action === 'aprobar' && alerta.preventivo_id) {
       await client.query(`UPDATE preventivos
         SET ultimo_realizado=now(),proxima_fecha=(CURRENT_DATE+frecuencia_dias)

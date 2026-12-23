@@ -198,6 +198,22 @@ h1{font-size:clamp(27px,2.9vw,37px);font-weight:400;line-height:1.25;letter-spac
 .item-tab.active small{color:#e4dbd0}
 .room-chip small{display:block;font-size:11px}
 .room-chip.part{background:#f6ecd2;border-color:#cdb270;color:#6b5418}
+.evidence-thumbs{display:flex;flex-wrap:wrap;gap:8px}
+.evidence-thumbs:not(:empty){margin-top:10px}
+.evidence-thumb{position:relative;width:84px;height:84px;border:1px solid #e4dbd0}
+.evidence-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.evidence-thumb button{position:absolute;top:0;right:0;width:30px;height:30px;border:0;background:#3d3530;color:#fffefa;font-size:18px;line-height:1;cursor:pointer}
+.paper-signed[hidden],[data-signature][hidden]{display:none!important}
+.paper-signed{grid-column:1/-1}
+.signature{display:block;width:100%;aspect-ratio:3/1;border:1px solid #b7aa9c;background:#fff;touch-action:none;cursor:crosshair}
+.signature-foot{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-top:8px}
+.signature-foot .btn{flex:none}
+button.incident-photo{padding:0;font:inherit;text-align:left;cursor:zoom-in;border-radius:0}
+.incident-photo.whole img{object-fit:contain;background:#fff}
+.incident-photo span{text-transform:none;font-size:12px;overflow-wrap:anywhere}
+.incident-photo small{display:block;margin-top:2px;font-size:11px}
+.photo-view{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;border:0;background:rgba(24,21,19,.94);color:#fffefa;font:inherit;font-size:13px;cursor:zoom-out}
+.photo-view img{max-width:100%;max-height:calc(100% - 40px);object-fit:contain;background:#fff}
 .field-note{grid-column:1/-1;margin:-4px 0 0}
 .annual-edit{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .annual-edit small{color:#8a6a45;font-size:11px;text-decoration:underline;text-underline-offset:3px}

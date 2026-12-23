@@ -4,6 +4,7 @@ const {pool}=require('../db');
 const {auth,requireRole}=require('../auth');
 const {notify,audit}=require('../notifications');
 const {validatePreventiveCompletion}=require('../preventive-policy');
+const {saveEvidence}=require('../evidence');
 const {validateAnnualPlan}=require('../annual-plan');
 const {listAnnualPlan,syncAnnualMaintenance,createAnnualPlan,updateAnnualPlan}=require('../annual-maintenance');
 const {listRecurringPlan,syncRecurringMaintenance}=require('../recurring-maintenance');
@@ -98,7 +99,7 @@ router.post('/:id/completar',run(async(req,res)=>{
        VALUES($1,$2,'preventivo','realizado',$3,$4,$5,$6,$7) RETURNING *`,
        [title,str(b.descripcion||p.instrucciones,4000),p.equipo_id,p.id,req.user.id,minutes,str(b.resultado,3000)]);
     await client.query('UPDATE trabajos SET alerta_id=$1 WHERE id=$2',[alert.rows[0].id,trabajo.rows[0].id]);
-    await client.query("INSERT INTO adjuntos(alerta_id,url,tipo) VALUES($1,$2,'solucion')",[alert.rows[0].id,b.foto]);
+    await saveEvidence(client,alert.rows[0].id,evidence.value);
     await client.query("INSERT INTO alerta_historial(alerta_id,evento,usuario_id,nota) VALUES($1,'Preventivo enviado a verificación',$2,$3)",[alert.rows[0].id,req.user.id,str(b.resultado,3000)]);
     await audit(client,'preventivo',p.id,'enviado_a_verificacion',req.user.id,{alerta_id:alert.rows[0].id,trabajo_id:trabajo.rows[0].id});
     await client.query('COMMIT');

@@ -8,7 +8,7 @@ const { validateAnnualPlan, taskWindow } = require('../src/annual-plan');
 
 const tecnico = { id: 7, rol: 'mantenimiento' };
 const jefe = { id: 1, rol: 'jefe_mantenimiento' };
-const evidence = { nota: 'Filtros limpios', foto: 'data:image/png;base64,x' };
+const evidence = { nota: 'Filtros limpios', ...{fotos:['data:image/jpeg;base64,AA=='],firma:'data:image/png;base64,AA==',firmante:'Diego Paz'} };
 
 test('solo el responsable o la jefatura marcan habitaciones de una tarea en curso', () => {
   assert.equal(validateMark(tecnico, { estado: 'en_proceso', asignado_a: 7 }).ok, true);
