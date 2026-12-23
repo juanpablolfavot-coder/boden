@@ -260,7 +260,13 @@ OS.actions.newAlert=async()=>{
  textarea('Describí el problema','descripcion'));
  modal('Reportar incidencia',fields,b=>post('/alertas',b),'Crear alerta');
 };
-OS.actions.alertTake=async(id)=>{await patch('/alertas/'+id+'/tomar',{});toast('Alerta tomada correctamente');await OS.navigate('alertas');};
+OS.actions.alertTake=async(id)=>{
+ const fromDetail=Boolean(document.querySelector('.dialog-backdrop'));
+ await patch('/alertas/'+id+'/tomar',{});toast('Tarea tomada: quedó a tu nombre');
+ // Actualiza la pantalla en la que está y, si había una ficha abierta, la muestra al día.
+ OS.close();await OS.navigate(S.page);
+ if(fromDetail)await OS.actions.alertDetail(id);
+};
 OS.actions.alertDetail=async(id)=>{
  const [a,history]=await Promise.all([get('/alertas/'+id),get('/alertas/'+id+'/historial')]);
  if(!a)throw Error('Alerta no encontrada');
