@@ -4,6 +4,7 @@ const { randomUUID } = require('node:crypto');
 const { pool } = require('./db');
 const { notify, audit } = require('./notifications');
 const { ANNUAL_PLAN, MONTHS, taskWindow } = require('./annual-plan');
+const { listOverdue } = require('./annual-decisions');
 const { syncChecklist, ROOMS_TOTAL, ROOMS_DONE } = require('./room-checklist');
 
 const toJson = value => (value ? JSON.stringify(value) : null);
@@ -25,8 +26,12 @@ async function syncAnnualMaintenance() {
     EXTRACT(MONTH FROM now() AT TIME ZONE 'America/Argentina/Cordoba')::int AS mes`);
   const { anio, mes } = period.rows[0];
   const plans = await pool.query(
-    'SELECT * FROM mantenimiento_anual WHERE activo AND meses @> ARRAY[$1]::smallint[] ORDER BY id',
-    [mes]
+    `SELECT p.*,r.alerta_id AS origen_id,r.anio AS origen_anio,r.mes AS origen_mes FROM mantenimiento_anual p
+     LEFT JOIN LATERAL (SELECT e.alerta_id,e.anio,e.mes FROM mantenimiento_anual_decisiones d
+       JOIN mantenimiento_anual_ejecuciones e ON e.id=d.ejecucion_id
+       WHERE e.plan_id=p.id AND d.decision='mes' AND d.anio_destino=$2 AND d.mes_destino=$1 LIMIT 1) r ON true
+     WHERE p.activo AND (p.meses @> ARRAY[$1]::smallint[] OR r.mes IS NOT NULL) ORDER BY p.id`,
+    [mes, anio]
   );
   const managers = await pool.query("SELECT id FROM usuarios WHERE activo AND rol IN ('jefe_mantenimiento','admin')");
 
@@ -50,11 +55,19 @@ async function syncAnnualMaintenance() {
          VALUES(nextval('alerta_numero_seq'),$1,$2,'media','nueva',$3::date,
            (($4::date+time '23:59') AT TIME ZONE 'America/Argentina/Cordoba'),$5::jsonb)
          RETURNING id,numero,titulo`,
-        [plan.titulo, `Plan anual Böden · ${MONTHS[mes - 1]} ${anio}. Asignar responsable y documentar el trabajo con evidencia.${plan.instrucciones ? `\n\nInstrucciones:\n${plan.instrucciones}` : ''}`, plazo.from, plazo.to, toJson(plan.cierre)]
+        [plan.titulo, `Plan anual Böden · ${MONTHS[mes - 1]} ${anio}. Asignar responsable y documentar el trabajo con evidencia.${plan.origen_mes ? ` Reprogramada desde ${MONTHS[plan.origen_mes - 1].toLowerCase()} ${plan.origen_anio}.` : ''}${plan.instrucciones ? `\n\nInstrucciones:\n${plan.instrucciones}` : ''}`, plazo.from, plazo.to, toJson(plan.cierre)]
       );
       alerta = created.rows[0];
       await client.query('UPDATE mantenimiento_anual_ejecuciones SET alerta_id=$1 WHERE id=$2', [alerta.id, occurrence.rows[0].id]);
       await syncChecklist(client, alerta.id, plan.pisos, plan.equipos);
+      // Si viene reprogramada, no se repite lo que ya se había hecho.
+      if (plan.origen_id) {
+        await client.query(
+          `DELETE FROM alerta_lugares l USING alerta_lugares o WHERE l.alerta_id=$1 AND o.alerta_id=$2
+             AND o.ubicacion_id=l.ubicacion_id AND o.equipo=l.equipo AND o.hecho_at IS NOT NULL`,
+          [alerta.id, plan.origen_id]
+        );
+      }
       await client.query(
         `INSERT INTO alerta_historial(alerta_id,evento,nota)
          VALUES($1,'Tarea creada desde el plan anual',$2)`,
@@ -83,16 +96,20 @@ async function listAnnualPlan(year) {
     : Number(new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: 'America/Argentina/Cordoba' }).format(new Date()));
   const result = await pool.query(
     `SELECT p.id,p.clave,p.titulo,p.meses,p.instrucciones,p.activo,p.pisos,p.equipos,p.dia_desde,p.dia_hasta,p.cierre,
-      COALESCE(json_agg(json_build_object('mes',e.mes,'alerta_id',e.alerta_id,'estado',a.estado,'numero',a.numero,
+      COALESCE(json_agg(json_build_object('mes',e.mes,'alerta_id',e.alerta_id,'estado',a.estado,'numero',a.numero,'vence_at',a.vence_at,
+        'decision',(SELECT json_build_object('decision',d.decision,'motivo',d.motivo,'decidio',d.decidio,'mes',d.mes_destino,'anio',d.anio_destino)
+          FROM mantenimiento_anual_decisiones d WHERE d.ejecucion_id=e.id AND d.decision IS NOT NULL ORDER BY d.id DESC LIMIT 1),
         'total',${ROOMS_TOTAL},'hechos',${ROOMS_DONE})
-        ORDER BY e.mes) FILTER (WHERE e.id IS NOT NULL),'[]'::json) AS ejecuciones
+        ORDER BY e.mes) FILTER (WHERE e.id IS NOT NULL),'[]'::json) AS ejecuciones,
+      ARRAY(SELECT d.mes_destino FROM mantenimiento_anual_decisiones d JOIN mantenimiento_anual_ejecuciones o ON o.id=d.ejecucion_id
+        WHERE o.plan_id=p.id AND d.decision='mes' AND d.anio_destino=$1) AS reprogramados
      FROM mantenimiento_anual p
      LEFT JOIN mantenimiento_anual_ejecuciones e ON e.plan_id=p.id AND e.anio=$1
      LEFT JOIN alertas a ON a.id=e.alerta_id
      GROUP BY p.id ORDER BY p.id`,
     [safeYear]
   );
-  return { year: safeYear, months: MONTHS, plans: result.rows };
+  return { year: safeYear, months: MONTHS, plans: result.rows, vencidas: await listOverdue(pool) };
 }
 
 async function createAnnualPlan(value, userId) {

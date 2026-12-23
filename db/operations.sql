@@ -122,6 +122,20 @@ CREATE TABLE IF NOT EXISTS mantenimiento_anual_ejecuciones (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE(plan_id, anio, mes)
 );
+-- Por qué no se hizo una actividad, quién lo decidió y para cuándo queda.
+CREATE TABLE IF NOT EXISTS mantenimiento_anual_decisiones (
+  id BIGSERIAL PRIMARY KEY,
+  ejecucion_id BIGINT NOT NULL REFERENCES mantenimiento_anual_ejecuciones(id) ON DELETE CASCADE,
+  motivo TEXT NOT NULL,
+  decision TEXT CHECK (decision IN ('plazo','mes','no')),
+  decidio TEXT,
+  fecha_nueva DATE,
+  anio_destino INTEGER,
+  mes_destino SMALLINT CHECK (mes_destino BETWEEN 1 AND 12),
+  usuario_id INTEGER REFERENCES usuarios(id),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_anual_decisiones_ejecucion ON mantenimiento_anual_decisiones(ejecucion_id);
 CREATE INDEX IF NOT EXISTS idx_mantenimiento_anual_periodo ON mantenimiento_anual_ejecuciones(anio,mes);
 
 -- Rutinas operativas entregadas en el plan preventivo del hotel. Se mantienen

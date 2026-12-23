@@ -7,6 +7,7 @@ const {validatePreventiveCompletion}=require('../preventive-policy');
 const {saveEvidence}=require('../evidence');
 const {validateAnnualPlan}=require('../annual-plan');
 const {listAnnualPlan,syncAnnualMaintenance,createAnnualPlan,updateAnnualPlan}=require('../annual-maintenance');
+const {decide}=require('../annual-decisions');
 const {listRecurringPlan,syncRecurringMaintenance}=require('../recurring-maintenance');
 const router=express.Router();
 const admin=requireRole('jefe_mantenimiento','admin');
@@ -25,6 +26,13 @@ router.post('/anual',admin,run(async(req,res)=>{
   const check=validateAnnualPlan(req.body);
   if(!check.ok)return invalid(res,check.error);
   res.status(201).json(await createAnnualPlan(check.value,req.user.id));
+}));
+// Por qué no se hizo y qué se decide. El técnico responsable solo informa el motivo.
+router.post('/anual/tareas/:id/decision',run(async(req,res)=>{
+  if(!id(req.params.id))return invalid(res,'Tarea inválida');
+  const result=await decide(req.params.id,req.body||{},req.user);
+  if(!result.ok)return res.status(result.status).json({error:result.error});
+  res.status(201).json({ok:true});
 }));
 router.patch('/anual/:id',admin,run(async(req,res)=>{
   if(!id(req.params.id))return invalid(res,'Actividad inválida');

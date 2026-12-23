@@ -5,6 +5,7 @@ const { maintenanceUserIds } = require('../push');
 const { notify, audit } = require('../notifications');
 const { validateTransition, isManager } = require('../maintenance-policy');
 const { validateEvidence, saveEvidence } = require('../evidence');
+const { planInfo } = require('../annual-decisions');
 const { validateNote, listNotes, listHistory, listPending, convertPending } = require('../room-notes');
 const { PROGRESS_COLUMNS, listChecklist, validateMark } = require('../room-checklist');
 
@@ -142,6 +143,7 @@ router.get('/:id', auth, async (req, res) => {
   alerta.adjuntos = adj.rows;
   alerta.lugares = alerta.lugares_total ? await listChecklist(pool, alerta.id) : [];
   alerta.novedades = alerta.lugares_total ? await listNotes(pool, alerta.id) : [];
+  alerta.plan_anual = canMaintain(req.user) ? await planInfo(pool, alerta.id) : null;
   alerta.antecedentes = alerta.lugares_total && canMaintain(req.user) ? await listHistory(pool, alerta.id) : [];
   res.json(alerta);
 });

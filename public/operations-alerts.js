@@ -65,6 +65,32 @@
  // Comentarios, fotos y problemas de cada habitación, debajo de la lista.
  let lastRoom='';
  const noteTypes=[['comentario','Comentario','Cómo quedó o qué pasa'],['problema','Problema de este trabajo','Avisa a jefatura y queda pendiente hasta resolverse'],['ajeno','Otro problema','Crea una incidencia nueva para la habitación']];
+ // Plan anual: por qué no se hizo, quién decidió y para cuándo queda.
+ const MONTH_NAMES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+ const canDecide=a=>a.plan_anual&&['nueva','asignada','en_proceso'].includes(a.estado)&&(isManager()||(isMaint()&&Number(a.asignado_a)===Number(S.user.id)));
+ const decisionText=d=>d.decision==='mes'?'Pasó a '+MONTH_NAMES[d.mes_destino-1]+' '+d.anio_destino:d.decision==='plazo'?'Nuevo plazo: '+fdate(d.fecha_nueva):d.decision==='no'?'No se hace esta vez':'Falta la decisión de la jefatura';
+ const decisions=a=>a.plan_anual?.decisiones?.length?'<div class="overline section-label">POR QUÉ NO SE HIZO</div>'+a.plan_anual.decisiones.map(d=>'<div class="room-note"><strong>'+E(decisionText(d))+'</strong><p>'+E(d.motivo)+'</p><small>'+(d.decidio?'Decidió: '+E(d.decidio)+' · ':'')+'Cargó: '+e(d.usuario_nombre)+' · '+date(d.created_at)+'</small></div>').join(''):'';
+ OS.actions.annualDecision=async id=>{
+   const a=await api('/alertas/'+id);if(!canDecide(a))throw Error('Esta tarea ya no se puede reprogramar');
+   const manager=isManager(),plan=a.plan_anual,today=new Date().toLocaleDateString('sv-SE',{timeZone:'America/Argentina/Cordoba'}),[y,m]=today.split('-').map(Number);
+   const months=Array.from({length:12},(_,i)=>{const n=m+i,year=y+Math.floor(n/12),month=n%12+1;return {key:year+'-'+String(month).padStart(2,'0'),month,label:MONTH_NAMES[month-1]+' '+year};}).filter(x=>!plan.meses.includes(x.month)&&!plan.reprogramados.includes(x.key));
+   const said=plan.decisiones.find(d=>!d.decision)?.motivo||'';
+   const choices=[['plazo','Se hace, con otra fecha','La misma tarea sigue abierta'],...(months.length?[['mes','Se hace en otro mes','Se crea sola cuando llegue ese mes']]:[]),['no','No se hace esta vez','Queda cerrada con el motivo']];
+   modal(manager?'¿Por qué no se hizo? · '+a.titulo:'Informar por qué no se hizo',grid(
+     select('Motivo','causa',['Falta de repuestos o materiales','Falta de personal o de tiempo','No vino el proveedor','Habitación o sector ocupado','Falta de presupuesto','No hacía falta','Otro'].map(x=>[x,x]),said?'Otro':'',true),
+     '<div class="field span2"><label for="form-detalle">Explicación *</label><textarea id="form-detalle" name="detalle" rows="3" required minlength="5">'+E(said)+'</textarea></div>',
+     manager?field('¿Quién tomó la decisión? *','decidio','text',S.user.nombre,'required minlength="3" maxlength="120"',true)+
+     '<fieldset class="field span2 month-picker"><legend>¿Se va a hacer?</legend><div class="note-types">'+choices.map((x,i)=>'<label><input type="radio" name="decision" value="'+x[0]+'" required'+(i?'':' checked')+'><span>'+x[1]+'<small>'+x[2]+'</small></span></label>').join('')+'</div>'+(months.length?'':'<p class="muted small">Ya está programada todos los meses, por eso no se puede pasar a otro.</p>')+'</fieldset>'+
+     '<div class="span2" data-when="plazo">'+field('Nueva fecha límite *','fecha','date','','min="'+today+'"')+'</div>'+
+     (months.length?'<div class="span2" data-when="mes" hidden>'+select('¿En qué mes? *','mes',months.map(x=>[x.key,x.label]))+'</div>':''):
+     '<p class="muted small span2">La jefatura recibe el aviso y decide si se reprograma.</p>'
+   ),b=>{
+     if(b.decision==='plazo'&&!b.fecha)throw Error('Elegí la nueva fecha límite');
+     const motivo=(b.causa==='Otro'?'':b.causa+': ')+b.detalle.trim();
+     return call('/preventivos/anual/tareas/'+id+'/decision',manager?{motivo,decidio:b.decidio,decision:b.decision,fecha:b.fecha,mes:b.mes}:{motivo});
+   },manager?'Guardar decisión':'Avisar a jefatura');
+ };
+ document.addEventListener('change',ev=>{if(ev.target.name==='decision')ev.target.form.querySelectorAll('[data-when]').forEach(x=>{x.hidden=x.dataset.when!==ev.target.value;});});
  const canNote=a=>['asignada','en_proceso'].includes(a.estado)&&(isManager()||(isMaint()&&Number(a.asignado_a)===Number(S.user.id)));
  const noteLabels={comentario:'Comentario',problema:'Problema del trabajo',ajeno:'Otro problema'};
  const nextMonth=value=>{const [y,m]=new Date(value).toLocaleDateString('sv-SE',{timeZone:'America/Argentina/Cordoba'}).split('-').map(Number);return new Date(Date.UTC(y,m,1,12)).toLocaleDateString('es-AR',{day:'numeric',month:'long',timeZone:'UTC'});};
@@ -168,6 +194,7 @@
      (isMaint()&&a.estado==='en_proceso'?'<button class="btn btn-primary" data-action="alertResolve" data-id="'+id+'">Marcar resuelta</button>':'')+
      (isManager()&&a.estado==='resuelta'?'<button class="btn btn-primary" data-action="alertClose" data-id="'+id+'">Aprobar cierre</button><button class="btn btn-danger" data-action="alertReject" data-id="'+id+'">Rechazar</button>':'')+
      (isManager()?'<button class="btn btn-soft" data-action="alertAssign" data-id="'+id+'">Asignar técnico</button>':'')+
+     (canDecide(a)?'<button class="btn btn-soft" data-action="annualDecision" data-id="'+id+'">'+(isManager()?'No se hizo / reprogramar':'No se pudo hacer')+'</button>':'')+
      (isMaint()?'<button class="btn btn-soft" data-action="newWorkForAlert" data-id="'+id+'">Registrar trabajo</button>':'')+
      '</div>';
    modal(a.codigo+' · '+a.titulo,'<div class="detail-grid">'+[
@@ -176,7 +203,7 @@
      detail('Asignado a',a.asignado_nombre||'Pendiente'),detail('Equipo',a.equipo_nombre?(a.equipo_codigo+' · '+a.equipo_nombre):'Sin asociar'),
      detail('Plazo',a.vence_at?(a.inicia_el?'Del '+fdate(a.inicia_el)+' al '+date(a.vence_at):'Hasta '+date(a.vence_at)):'Sin plazo'),detail('Fecha',date(a.created_at)),
      ...(a.verificada_at?[detail('Verificó',a.verificado_nombre||'Supervisión'),detail('Resultado de revisión',a.verificacion_nota||'Aprobado')]:[])
-   ].join('')+'</div>'+(a.estado==='nueva'?actions:'')+'<div class="overline section-label">DESCRIPCIÓN</div><div class="detail-desc">'+e(humanText(a.descripcion))+'</div><div id="room-checklist">'+checklist(a)+'</div><div id="room-notes">'+roomNotes(a)+'</div>'+
+   ].join('')+'</div>'+(a.estado==='nueva'?actions:'')+'<div class="overline section-label">DESCRIPCIÓN</div><div class="detail-desc">'+e(humanText(a.descripcion))+'</div>'+decisions(a)+'<div id="room-checklist">'+checklist(a)+'</div><div id="room-notes">'+roomNotes(a)+'</div>'+
     (isMaint()&&['nueva','asignada','en_proceso'].includes(a.estado)?'<p class="muted small close-rules">Para cerrar se pide: '+e(OS.rulesText(a.cierre))+'.</p>':'')+
     ((a.cierre_datos||[]).length?'<div class="overline section-label">DATOS DEL TRABAJO</div><div class="detail-grid">'+a.cierre_datos.map(x=>detail(x.nombre,x.valor)).join('')+'</div>':'')+
     (gallery?'<div class="overline section-label">FOTOS, REMITO Y FIRMA</div><div class="incident-gallery">'+gallery+'</div>':'')+

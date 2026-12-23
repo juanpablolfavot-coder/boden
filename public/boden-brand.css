@@ -209,6 +209,15 @@ h1{font-size:clamp(27px,2.9vw,37px);font-weight:400;line-height:1.25;letter-spac
 .room-note p{margin:4px 0;white-space:pre-line;overflow-wrap:anywhere}
 .room-note small{color:#817568;font-size:12px}
 .room-note .row-actions,.note-form>.row-actions{margin-top:10px}
+.annual-mark.late.late{background:#a8412f;color:#fffefa}
+.annual-mark.cancelada.cancelada{background:#e6e1db;color:#6f6256}
+.overdue-panel{margin-bottom:24px;border-color:#dcb3a8}
+.overdue-list{max-height:360px;overflow-y:auto;padding:0 20px 8px}
+.overdue-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;padding:12px 0;border-top:1px solid #efe9e2}
+.overdue-row strong{display:block;color:#4a4037;font-size:13px;font-weight:500}
+.overdue-row small{color:#817568;font-size:12px}
+.overdue-row p{margin:4px 0 0;color:#8a5a16;font-size:12px}
+[data-when][hidden]{display:none}
 .note-state{display:block;margin-top:4px;color:#8a5a16;font-size:12px}
 .note-state.ok{color:#376543}
 [data-follow][hidden]{display:none!important}
