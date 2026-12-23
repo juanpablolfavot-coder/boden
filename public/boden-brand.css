@@ -167,6 +167,17 @@ h1{font-size:clamp(27px,2.9vw,37px);font-weight:400;line-height:1.25;letter-spac
 .annual-row:last-child{border-bottom:0}
 .annual-head{min-height:40px;background:#f7f3ee;color:#847668;font-size:10px;text-transform:uppercase;letter-spacing:.08em}
 .annual-task{display:flex;align-items:center;padding:10px 16px;border-right:1px solid #eee7df;color:#4a4037;font-size:12px;font-weight:500}
+.annual-edit{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.annual-edit small{color:#8a6a45;font-size:11px;text-decoration:underline;text-underline-offset:3px}
+.annual-edit:hover span{text-decoration:underline;text-underline-offset:3px}
+.annual-edit em{margin-left:6px;color:#8a6a45;font-size:11px;font-style:normal}
+.annual-row.paused .annual-edit>span{color:#94887c}
+.month-picker{border:0;margin:0;padding:0;min-width:0}
+.month-picker legend{padding:0;margin-bottom:8px;font-size:12px}
+.month-picker>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px}
+.month-picker label{display:flex;align-items:center;gap:8px;margin:0;padding:10px;border:1px solid #e4dbd0;cursor:pointer;font-size:13px}
+.month-picker label:has(input:checked){background:#f4ede4;border-color:#b79b78}
+.month-picker input{width:16px;height:16px;min-height:0;margin:0;padding:0;flex:none}
 .annual-cell{display:flex;align-items:center;justify-content:center;border-right:1px solid #f1ece6;color:#8b7e72;font-size:10px}
 .annual-cell.current{background:#f4ede4}
 .annual-open{border:0;background:transparent;padding:5px;cursor:pointer;border-radius:50%}

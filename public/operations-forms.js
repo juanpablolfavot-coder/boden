@@ -97,6 +97,28 @@ OS.actions.finishPreventive=async(id)=>{
   return post('/preventivos/'+id+'/completar',{...b,foto});
  },'Enviar a supervisión');
 };
+const annualFields=(p={})=>{
+ const months=S.data.planAnual?.months||[],chosen=arr(p.meses).map(Number);
+ return grid(field('Actividad *','titulo','text',p.titulo||'','required minlength="3" maxlength="180"',true),
+ '<fieldset class="field span2 month-picker"><legend>Meses programados *</legend><div>'+months.map((m,i)=>'<label><input type="checkbox" name="mes" value="'+(i+1)+'"'+(chosen.includes(i+1)?' checked':'')+'><span>'+E(m)+'</span></label>').join('')+'</div></fieldset>',
+ textarea('Instrucciones (se copian en cada tarea nueva)','instrucciones',p.instrucciones||''),
+ p.id?select('Estado','activo',[['true','Activa'],['false','Pausada (no genera tareas)']],String(p.activo),true):'')+
+ '<p class="muted small">Si marcás el mes en curso, la tarea se crea al guardar. Las tareas ya creadas no se modifican ni se cancelan.</p>';
+};
+const annualBody=(b,form)=>{
+ const meses=[...form.querySelectorAll('input[name="mes"]:checked')].map(x=>Number(x.value));
+ if(!meses.length)throw Error('Marcá al menos un mes');
+ return {titulo:b.titulo,meses,instrucciones:b.instrucciones,...(b.activo===undefined?{}:{activo:b.activo==='true'})};
+};
+OS.actions.newAnnual=async()=>{
+ requireManager();
+ modal('Agregar actividad al plan anual',annualFields(),(b,form)=>post('/preventivos/anual',annualBody(b,form)),'Agregar actividad');
+};
+OS.actions.editAnnual=async(id)=>{
+ requireManager();const p=arr(S.data.planAnual?.plans).find(x=>String(x.id)===String(id));
+ if(!p)throw Error('No se encontró la actividad');
+ modal('Editar actividad del plan anual',annualFields(p),(b,form)=>patch('/preventivos/anual/'+id,annualBody(b,form)),'Guardar cambios');
+};
 OS.actions.annualTask=async(id)=>{
  const alert=await get('/alertas/'+id);
  S.data.alertas=[alert];

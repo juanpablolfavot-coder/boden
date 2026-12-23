@@ -1,5 +1,6 @@
 'use strict';
 
+const { randomUUID } = require('node:crypto');
 const { pool } = require('./db');
 const { notify, audit } = require('./notifications');
 const { ANNUAL_PLAN, MONTHS } = require('./annual-plan');
@@ -45,7 +46,7 @@ async function syncAnnualMaintenance() {
          VALUES(nextval('alerta_numero_seq'),$1,$2,'media','nueva',
            ((make_date($3,$4,1)+interval '1 month') AT TIME ZONE 'America/Argentina/Cordoba'))
          RETURNING id,numero,titulo`,
-        [plan.titulo, `Plan anual Böden · ${MONTHS[mes - 1]} ${anio}. Asignar responsable y documentar el trabajo con evidencia.`, anio, mes]
+        [plan.titulo, `Plan anual Böden · ${MONTHS[mes - 1]} ${anio}. Asignar responsable y documentar el trabajo con evidencia.${plan.instrucciones ? `\n\nInstrucciones:\n${plan.instrucciones}` : ''}`, anio, mes]
       );
       alerta = created.rows[0];
       await client.query('UPDATE mantenimiento_anual_ejecuciones SET alerta_id=$1 WHERE id=$2', [alerta.id, occurrence.rows[0].id]);
@@ -88,5 +89,55 @@ async function listAnnualPlan(year) {
   return { year: safeYear, months: MONTHS, plans: result.rows };
 }
 
-module.exports = { seedAnnualPlan, syncAnnualMaintenance, listAnnualPlan };
+async function createAnnualPlan(value, userId) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await client.query(
+      `INSERT INTO mantenimiento_anual(clave,titulo,meses,instrucciones,activo)
+       VALUES($1,$2,$3::smallint[],$4,$5) RETURNING *`,
+      [`manual-${randomUUID()}`, value.titulo, value.meses, value.instrucciones || '', value.activo ?? true]
+    );
+    const plan = result.rows[0];
+    await audit(client, 'mantenimiento_anual', plan.id, 'actividad_creada', userId, value);
+    await client.query('COMMIT');
+    return plan;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+// Las tareas ya generadas no se tocan: solo cambia lo que se programa.
+async function updateAnnualPlan(planId, value, userId) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const found = await client.query('SELECT * FROM mantenimiento_anual WHERE id=$1 FOR UPDATE', [planId]);
+    const before = found.rows[0];
+    if (!before) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+    const next = { ...before, ...value };
+    const result = await client.query(
+      `UPDATE mantenimiento_anual SET titulo=$1,meses=$2::smallint[],instrucciones=$3,activo=$4
+       WHERE id=$5 RETURNING *`,
+      [next.titulo, next.meses, next.instrucciones, next.activo, planId]
+    );
+    const antes = Object.fromEntries(Object.keys(value).map(k => [k, before[k]]));
+    await audit(client, 'mantenimiento_anual', planId, 'actividad_editada', userId, { antes, despues: value });
+    await client.query('COMMIT');
+    return result.rows[0];
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+module.exports = { seedAnnualPlan, syncAnnualMaintenance, listAnnualPlan, createAnnualPlan, updateAnnualPlan };
 

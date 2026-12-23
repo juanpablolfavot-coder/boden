@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { ANNUAL_PLAN } = require('../src/annual-plan');
+const { ANNUAL_PLAN, validateAnnualPlan } = require('../src/annual-plan');
 
 test('el plan anual conserva las once actividades entregadas', () => {
   assert.equal(ANNUAL_PLAN.length, 11);
@@ -18,3 +18,11 @@ test('todos los meses programados son válidos y no se repiten por actividad', (
   }
 });
 
+test('la edición del plan anual ordena meses y rechaza datos inválidos', () => {
+  assert.deepEqual(validateAnnualPlan({ titulo: ' Bombas ', meses: [11, 5, 5] }).value, { titulo: 'Bombas', meses: [5, 11] });
+  assert.equal(validateAnnualPlan({ titulo: 'Bombas', meses: [] }).ok, false);
+  assert.equal(validateAnnualPlan({ titulo: 'Bombas', meses: [13] }).ok, false);
+  assert.equal(validateAnnualPlan({ titulo: 'x', meses: [1] }).ok, false);
+  assert.equal(validateAnnualPlan({}, { partial: true }).ok, false);
+  assert.deepEqual(validateAnnualPlan({ activo: false }, { partial: true }).value, { activo: false });
+});

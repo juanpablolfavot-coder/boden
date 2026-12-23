@@ -15,18 +15,19 @@ const action=(text,name,id,sty='btn-soft')=>'<button class="btn btn-sm '+sty+'" 
 const muted=(text)=>'<span class="cell-sub">'+E(text||'—')+'</span>';
 const summary=(kpi,title,value,description,ico,cls='')=>'<div class="metric"><div class="metric-head"><span>'+E(title)+'</span><span class="metric-icon '+cls+'">'+I(ico)+'</span></div><strong>'+number(value)+'</strong><small>'+E(description)+'</small></div>';
 function annualCalendar(data){
- const plans=data?.plans||[],months=data?.months||[];
- if(!plans.length)return '';
+ const manager=isManager(),months=data?.months||[];
+ const plans=(data?.plans||[]).filter(plan=>manager||plan.activo),active=plans.filter(plan=>plan.activo).length;
+ if(!data||(!plans.length&&!manager))return '';
  const currentMonth=Number(new Intl.DateTimeFormat('en',{month:'numeric',timeZone:'America/Argentina/Cordoba'}).format(new Date()));
- const rows=plans.map(plan=>'<div class="annual-row"><div class="annual-task">'+E(plan.titulo)+'</div>'+months.map((month,index)=>{
+ const rows=plans.map(plan=>'<div class="annual-row'+(plan.activo?'':' paused')+'"><div class="annual-task">'+(manager?'<button class="annual-edit" data-action="editAnnual" data-id="'+E(plan.id)+'" title="Editar actividad"><span>'+E(plan.titulo)+(plan.activo?'':' <em>Pausada</em>')+'</span><small>Editar</small></button>':E(plan.titulo))+'</div>'+months.map((month,index)=>{
    const number=index+1,scheduled=(plan.meses||[]).includes(number),execution=(plan.ejecuciones||[]).find(x=>Number(x.mes)===number);
-   if(!scheduled)return '<div class="annual-cell'+(number===currentMonth?' current':'')+'"></div>';
+   if(!execution&&(!scheduled||!plan.activo))return '<div class="annual-cell'+(number===currentMonth?' current':'')+'"></div>';
    const state=execution?.estado||'',symbol=state==='cerrada'?'✓':state==='resuelta'?'R':state?'!':'•';
    const label=execution?'Abrir tarea '+String(execution.numero||''):'Programado para '+month;
    const cell='<span class="annual-mark '+E(state||'scheduled')+'" title="'+E(label)+'">'+symbol+'</span>';
    return '<div class="annual-cell'+(number===currentMonth?' current':'')+'">'+(execution?.alerta_id?'<button class="annual-open" data-action="annualTask" data-id="'+E(execution.alerta_id)+'" aria-label="'+E(label)+'">'+cell+'</button>':cell)+'</div>';
   }).join('')+'</div>').join('');
- return '<section class="panel annual-panel"><div class="panel-head"><div><h3>Plan anual '+E(data.year)+'</h3><p>Las tareas del mes se crean automáticamente para asignación, evidencia y aprobación.</p></div><span class="badge gray">'+plans.length+' actividades</span></div><div class="annual-scroll"><div class="annual-grid"><div class="annual-row annual-head"><div class="annual-task">Actividad</div>'+months.map((month,index)=>'<div class="annual-cell'+(index+1===currentMonth?' current':'')+'">'+E(month.slice(0,3))+'</div>').join('')+'</div>'+rows+'</div></div><div class="annual-legend"><span><i class="annual-mark scheduled">•</i> Programado</span><span><i class="annual-mark nueva">!</i> Tarea abierta</span><span><i class="annual-mark resuelta">R</i> En revisión</span><span><i class="annual-mark cerrada">✓</i> Aprobado</span></div></section>';
+ return '<section class="panel annual-panel"><div class="panel-head"><div><h3>Plan anual '+E(data.year)+'</h3><p>Las tareas del mes se crean automáticamente para asignación, evidencia y aprobación.</p></div><div class="row-actions"><span class="badge gray">'+active+' actividades</span>'+(manager?btn('+ Agregar actividad','newAnnual','','btn-soft'):'')+'</div></div><div class="annual-scroll"><div class="annual-grid"><div class="annual-row annual-head"><div class="annual-task">Actividad</div>'+months.map((month,index)=>'<div class="annual-cell'+(index+1===currentMonth?' current':'')+'">'+E(month.slice(0,3))+'</div>').join('')+'</div>'+rows+'</div></div><div class="annual-legend"><span><i class="annual-mark scheduled">•</i> Programado</span><span><i class="annual-mark nueva">!</i> Tarea abierta</span><span><i class="annual-mark resuelta">R</i> En revisión</span><span><i class="annual-mark cerrada">✓</i> Aprobado</span></div></section>';
 }
 function recurringPanel(data){
  const plans=data?.plans||[];

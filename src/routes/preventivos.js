@@ -4,7 +4,8 @@ const {pool}=require('../db');
 const {auth,requireRole}=require('../auth');
 const {notify,audit}=require('../notifications');
 const {validatePreventiveCompletion}=require('../preventive-policy');
-const {listAnnualPlan,syncAnnualMaintenance}=require('../annual-maintenance');
+const {validateAnnualPlan}=require('../annual-plan');
+const {listAnnualPlan,syncAnnualMaintenance,createAnnualPlan,updateAnnualPlan}=require('../annual-maintenance');
 const {listRecurringPlan,syncRecurringMaintenance}=require('../recurring-maintenance');
 const router=express.Router();
 const admin=requireRole('jefe_mantenimiento','admin');
@@ -16,6 +17,21 @@ router.use(auth,requireRole('mantenimiento','jefe_mantenimiento','admin'));
 router.get('/anual',run(async(req,res)=>{
   await syncAnnualMaintenance();
   res.json(await listAnnualPlan(req.query.anio));
+}));
+// El plan anual lo modifican solo jefatura y administración. Al recargar la
+// pantalla, GET /anual genera la tarea si se agregó el mes en curso.
+router.post('/anual',admin,run(async(req,res)=>{
+  const check=validateAnnualPlan(req.body);
+  if(!check.ok)return invalid(res,check.error);
+  res.status(201).json(await createAnnualPlan(check.value,req.user.id));
+}));
+router.patch('/anual/:id',admin,run(async(req,res)=>{
+  if(!id(req.params.id))return invalid(res,'Actividad inválida');
+  const check=validateAnnualPlan(req.body,{partial:true});
+  if(!check.ok)return invalid(res,check.error);
+  const plan=await updateAnnualPlan(req.params.id,check.value,req.user.id);
+  if(!plan)return res.status(404).json({error:'Actividad no encontrada'});
+  res.json(plan);
 }));
 router.get('/rutinas',run(async(req,res)=>{
   await syncRecurringMaintenance();
