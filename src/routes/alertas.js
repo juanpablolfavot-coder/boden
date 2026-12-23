@@ -258,7 +258,7 @@ router.patch('/:id/estado', auth, requireRole('mantenimiento', 'jefe_mantenimien
     await client.query(`UPDATE alertas SET ${t.set} WHERE id = $1`, params);
     await registrarHistorial(alerta.id, t.ev, req.user.id, nota || null, client);
     await audit(client,'alerta',alerta.id,action,req.user.id,{nota:nota||null});
-    if (action === 'resuelta') await saveEvidence(client, alerta.id, validateEvidence(req.body).value);
+    if (action === 'resuelta') await saveEvidence(client, alerta.id, validateEvidence(req.body, alerta.cierre).value);
     if (action === 'aprobar' && alerta.preventivo_id) {
       await client.query(`UPDATE preventivos
         SET ultimo_realizado=now(),proxima_fecha=(CURRENT_DATE+frecuencia_dias)

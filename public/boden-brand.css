@@ -180,7 +180,9 @@ h1{font-size:clamp(27px,2.9vw,37px);font-weight:400;line-height:1.25;letter-spac
 .annual-edit i{display:block;margin-top:3px;color:#8d8174;font-size:11px;font-style:normal;font-weight:400}
 .annual-mark.partial{width:auto;min-width:21px;padding:0 7px;border-radius:11px;white-space:nowrap}
 .annual-legend .annual-mark.partial{width:auto}
-.floor-picker small{display:block;margin-top:2px;color:#817568;font-size:11px}
+.rules-picker p{margin:8px 0 0}
+.close-rules{margin:14px 0 0}
+.rules-picker small,.floor-picker small{display:block;margin-top:2px;color:#817568;font-size:11px}
 .floor-picker p{margin:8px 0 0}
 .room-progress{display:flex;align-items:center;gap:14px;margin-bottom:8px;font-size:14px;color:#4a4037}
 .room-progress strong{font-weight:500;white-space:nowrap}

@@ -114,6 +114,8 @@
      detail('Plazo',a.vence_at?(a.inicia_el?'Del '+fdate(a.inicia_el)+' al '+date(a.vence_at):'Hasta '+date(a.vence_at)):'Sin plazo'),detail('Fecha',date(a.created_at)),
      ...(a.verificada_at?[detail('Verificó',a.verificado_nombre||'Supervisión'),detail('Resultado de revisión',a.verificacion_nota||'Aprobado')]:[])
    ].join('')+'</div><div class="overline section-label">DESCRIPCIÓN</div><div class="detail-desc">'+e(humanText(a.descripcion))+'</div><div id="room-checklist">'+checklist(a)+'</div>'+
+    (isMaint()&&['nueva','asignada','en_proceso'].includes(a.estado)?'<p class="muted small close-rules">Para cerrar se pide: '+e(OS.rulesText(a.cierre))+'.</p>':'')+
+    ((a.cierre_datos||[]).length?'<div class="overline section-label">DATOS DEL TRABAJO</div><div class="detail-grid">'+a.cierre_datos.map(x=>detail(x.nombre,x.valor)).join('')+'</div>':'')+
     (gallery?'<div class="overline section-label">FOTOS, REMITO Y FIRMA</div><div class="incident-gallery">'+gallery+'</div>':'')+
     '<div class="overline section-label">HISTORIAL DE LA INCIDENCIA</div><div class="incident-history">'+notes+'</div>'+actions,null);
  };

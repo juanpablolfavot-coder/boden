@@ -1,6 +1,7 @@
 'use strict';
 
 const { isFloor } = require('./hotel-floors');
+const { cleanNames, validateRules } = require('./evidence');
 
 // Calendario entregado por Böden. Los meses son 1=enero ... 12=diciembre.
 const ANNUAL_PLAN = Object.freeze([
@@ -41,15 +42,9 @@ function validateAnnualPlan(body, { partial = false } = {}) {
     value.pisos = [...new Set(b.pisos)];
   }
   if (b.equipos !== undefined) {
-    if (!Array.isArray(b.equipos)) return { ok: false, error: 'Lista de equipos inválida' };
-    const seen = new Map();
-    for (const item of b.equipos) {
-      const name = String(item ?? '').trim().replace(/\s+/g, ' ');
-      if (name.length < 2 || name.length > 60) return { ok: false, error: 'Cada equipo debe tener entre 2 y 60 caracteres' };
-      if (!seen.has(name.toLowerCase())) seen.set(name.toLowerCase(), name);
-    }
-    if (seen.size > 12) return { ok: false, error: 'Podés elegir hasta 12 equipos por actividad' };
-    value.equipos = [...seen.values()];
+    const equipos = cleanNames(b.equipos, 12, 'equipos');
+    if (!equipos.ok) return equipos;
+    value.equipos = equipos.value;
     if (value.equipos.length && value.pisos && !value.pisos.length) return { ok: false, error: 'Elegí en qué pisos se revisan esos equipos' };
   }
   if (b.dia_desde !== undefined || b.dia_hasta !== undefined) {
@@ -57,6 +52,11 @@ function validateAnnualPlan(body, { partial = false } = {}) {
     if (![desde, hasta].every(d => Number.isInteger(d) && d >= 1 && d <= 31)) return { ok: false, error: 'Los días del plazo van del 1 al 31' };
     if (desde > hasta) return { ok: false, error: 'El plazo termina antes de empezar: revisá los días' };
     Object.assign(value, { dia_desde: desde, dia_hasta: hasta });
+  }
+  if (b.cierre !== undefined) {
+    const cierre = validateRules(b.cierre);
+    if (!cierre.ok) return cierre;
+    value.cierre = cierre.value;
   }
   if (b.activo !== undefined) {
     if (typeof b.activo !== 'boolean') return { ok: false, error: 'Estado inválido' };
