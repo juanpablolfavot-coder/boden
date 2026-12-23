@@ -11,6 +11,7 @@ const { syncRecurringMaintenance } = require('./src/recurring-maintenance');
 
 const app = express();
 app.disable('x-powered-by');
+app.set('trust proxy', 1); // Render está adelante: así se ve la dirección real
 app.use((req,res,next)=>{
   res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('Referrer-Policy','strict-origin-when-cross-origin');
@@ -38,6 +39,7 @@ app.use('/api/preventivos',   require('./src/routes/preventivos'));
 app.use('/api/trabajos',      require('./src/routes/trabajos'));
 app.use('/api/stock',         require('./src/routes/stock'));
 app.use('/api/herramientas',  require('./src/routes/herramientas'));
+app.use('/api/respaldo',      require('./src/routes/respaldo'));
 app.use('/api/centro',        require('./src/routes/centro'));
 
 app.get('/healthz', (req, res) => res.json({ ok: true }));

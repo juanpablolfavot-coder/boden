@@ -66,7 +66,7 @@ En el Web Service → pestaña **Environment**, agregá:
 | `BODEN_ADMIN_PASSWORD` | contraseña inicial aleatoria de 16+ caracteres |
 
 Guardá. Render redeploya solo. **La base de datos se crea sola** la primera vez que arranca
-(crea las tablas y carga los usuarios de prueba). No hace falta correr scripts a mano.
+(crea las tablas y solo el administrador). No hace falta correr scripts a mano.
 
 ### 4) Listo
 Entrá a la URL que te da Render (algo tipo `https://boden.onrender.com`).
@@ -195,6 +195,15 @@ de OT, informes PDF, aprobación de compras y notificaciones push VAPID.
 Las reglas y frecuencias regulatorias dependen de la jurisdicción y del equipo;
 no se presuponen sin relevamiento técnico.
 
+
+## Respaldo y recuperación
+
+En **Personas y roles → Respaldo**, el administrador descarga una copia completa
+con fotos y firmas. Guardarla fuera de Render y nunca en este repositorio: tiene
+datos del hotel. No incluye contraseñas.
+
+Para recuperarla en una base nueva, seguir las instrucciones que están al inicio
+de `scripts/restaurar.js`. Reemplaza todo lo que haya en la base indicada.
 
 ## Estructura del proyecto
 
