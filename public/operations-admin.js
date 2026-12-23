@@ -93,24 +93,40 @@
     const d=await api('/catalogos/admin'); S.data.espacios=d;
     const ubic=d.ubicaciones||[],cat=d.categorias||[];
     const types={habitacion:'Habitación',area:'Área común',equipo:'Equipo / sector'};
-    const locContent=ubic.length?ubic.map(u=>rowList(u.nombre,types[u.tipo]||u.tipo,badge(u.activo),action('Editar','editSpace',u.id))).join(''):
+    const enabled=ubic.filter(u=>u.activo).sort(OS.byPlace),disabled=ubic.filter(u=>!u.activo).sort(OS.byPlace);
+    const isRoom=u=>u.tipo==='habitacion';
+    const roomChip=u=>'<button type="button" class="room-chip" data-action="editSpace" data-id="'+E(u.id)+'" title="Editar '+E(u.nombre)+'">'+E(String(u.nombre).replace(/^habitación\s+/i,''))+'</button>';
+    const group=(title,list,open)=>{
+      const rooms=list.filter(isRoom),others=list.filter(u=>!isRoom(u));
+      return '<details class="floor-group"'+(open?' open':'')+'><summary><strong>'+E(title)+'</strong><span>'+[rooms.length?rooms.length+(rooms.length===1?' habitación':' habitaciones'):'',others.length?others.length+(others.length===1?' sector':' sectores'):''].filter(Boolean).join(' · ')+'</span></summary>'+
+        (rooms.length?'<div class="room-grid">'+rooms.map(roomChip).join('')+'</div>':'')+
+        others.map(u=>rowList(u.nombre,types[u.tipo]||u.tipo,badge(u.activo),action('Editar','editSpace',u.id))).join('')+'</details>';
+    };
+    const unassigned=enabled.filter(u=>!u.piso);
+    const locContent=ubic.length?OS.floors.map(f=>group(f[1],enabled.filter(u=>u.piso===f[0]),true)).join('')+
+      (unassigned.length?group('Sin piso asignado',unassigned,true):'')+(disabled.length?group('Deshabilitadas',disabled,false):''):
       empty('Sin ubicaciones','Agregá habitaciones, sectores o áreas del hotel.','map');
     const catContent=cat.length?cat.map(c=>rowList(c.nombre,'Categoría de incidencia',badge(c.activo),action('Editar','editCategory',c.id))).join(''):
       empty('Sin categorías','Clasificá incidencias para facilitar su seguimiento.','layers');
     document.getElementById('screen').innerHTML=pageHead('Espacios y categorías','Administrá habitaciones, sectores y tipos de incidencia desde un único lugar.')+
-      '<div class="two-col management-columns">'+gridPanel('Ubicaciones','Habitaciones, instalaciones y áreas',btn('+ Ubicación','newSpace','','btn-soft'),'<div class="management-list">'+locContent+'</div>')+
+      '<div class="two-col management-columns">'+gridPanel('Pisos y habitaciones','Tocá una habitación o un sector para editarlo',btn('+ Ubicación','newSpace','','btn-soft'),'<div class="management-list">'+locContent+'</div>')+
       gridPanel('Categorías de incidencias','Clasificación de los reportes',btn('+ Categoría','newCategory','','btn-soft'),'<div class="management-list">'+catContent+'</div>')+'</div>';
   }
   const locTypes=[['habitacion','Habitación'],['area','Área común'],['equipo','Equipo / sector']];
+  const floorSelect=(value='')=>select('Piso','piso',[['','Sin piso / exterior'],...OS.floors],value||'');
+  const saveSpace=async(b,send)=>{
+    if(b.tipo==='habitacion'&&!b.piso)throw Error('Elegí el piso de la habitación');
+    const saved=await send(b);S.cat=null;return saved;
+  };
   OS.actions.newSpace=()=>wrapAction(async()=>{
-    modal('Nueva ubicación',grid(field('Nombre de ubicación','nombre','text','','required minlength="2"'),select('Tipo','tipo',locTypes,'area')),
-      b=>post('/catalogos/ubicaciones',b),'Guardar ubicación');
+    modal('Nueva ubicación',grid(field('Nombre de ubicación','nombre','text','','required minlength="2"'),select('Tipo','tipo',locTypes,'area'),floorSelect()),
+      b=>saveSpace(b,x=>post('/catalogos/ubicaciones',x)),'Guardar ubicación');
   });
   OS.actions.editSpace=id=>wrapAction(async()=>{
     const u=(S.data.espacios?.ubicaciones||[]).find(x=>String(x.id)===String(id));if(!u)throw Error('Ubicación no encontrada');
-    modal('Editar ubicación',grid(field('Nombre','nombre','text',u.nombre,'required minlength="2"'),select('Tipo','tipo',locTypes,u.tipo),
+    modal('Editar ubicación',grid(field('Nombre','nombre','text',u.nombre,'required minlength="2"'),select('Tipo','tipo',locTypes,u.tipo),floorSelect(u.piso),
       select('Estado','activo',[['true','Habilitada'],['false','Deshabilitada']],String(u.activo))),
-      b=>patch('/catalogos/ubicaciones/'+id,{...b,activo:b.activo==='true'}),'Guardar ubicación');
+      b=>saveSpace({...b,activo:b.activo==='true'},x=>patch('/catalogos/ubicaciones/'+id,x)),'Guardar ubicación');
   });
   OS.actions.newCategory=()=>wrapAction(async()=>{
     modal('Nueva categoría de incidencia',grid(field('Nombre','nombre','text','','required minlength="2"')),

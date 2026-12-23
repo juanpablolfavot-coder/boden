@@ -24,7 +24,7 @@ OS.actions.newEquipment=async()=>{
   select('Familia técnica','tipo',optTypes,'bombas'),
   field('Marca','marca'),field('Modelo','modelo'),
   field('Número de serie','serie'),field('Sector / ubicación interna','sector'),
-  select('Ubicación del hotel','ubicacion_id',opts(c.ubicaciones,'Sin ubicación específica')),
+  OS.placeFields(c.ubicaciones),
   select('Criticidad','criticidad',['alta','media','baja'],'media'),
   select('Estado operativo','estado',['operativo','mantenimiento','fuera_servicio'],'operativo'),
   field('Instalación','fecha_instalacion','date'),field('Garantía hasta','garantia_hasta','date'),
@@ -50,7 +50,7 @@ OS.actions.editEquipment=async(id)=>{
  const fields=grid(field('Nombre *','nombre','text',x.nombre,'required minlength="3"'),
  select('Familia técnica','tipo',optTypes,x.tipo),field('Marca','marca','text',x.marca),
  field('Modelo','modelo','text',x.modelo),field('Serie','serie','text',x.serie),
- field('Sector','sector','text',x.sector),select('Ubicación','ubicacion_id',opts(c.ubicaciones,'Sin ubicación'),x.ubicacion_id||''),
+ field('Sector','sector','text',x.sector),OS.placeFields(c.ubicaciones,{value:x.ubicacion_id||'',current:x.ubicacion}),
  select('Criticidad','criticidad',['alta','media','baja'],x.criticidad),
  select('Estado','estado',['operativo','mantenimiento','fuera_servicio','baja'],x.estado),
  field('Fecha de instalación','fecha_instalacion','date',dateField(x.fecha_instalacion)),
@@ -241,7 +241,7 @@ OS.actions.newAlert=async()=>{
  const catalog=await cat();
  const fields=grid(field('Título del problema *','titulo','text','','required minlength="3"'),
  select('Prioridad','prioridad',['urgente','alta','media','baja'],'media'),
- select('Sector / habitación *','ubicacion_id',arr(catalog.ubicaciones).map(x=>[x.id,x.nombre])),
+ OS.placeFields(catalog.ubicaciones,{required:true}),
  select('Categoría','categoria_id',opts(catalog.categorias,'Sin categoría')),
  textarea('Describí el problema','descripcion'));
  modal('Reportar incidencia',fields,b=>post('/alertas',b),'Crear alerta');

@@ -1,6 +1,6 @@
 'use strict';
 
-const { pool, seedHotelRooms, ensurePlanBackup } = require('./db');
+const { pool, ensurePlanBackup } = require('./db');
 const { notify, audit } = require('./notifications');
 const { RECURRING_PLAN } = require('./recurring-plan');
 
@@ -43,7 +43,6 @@ async function currentPeriods() {
 
 async function syncRecurringMaintenance() {
   await ensurePlanBackup();
-  await seedHotelRooms();
   await seedRecurringPlan();
   const periods = await currentPeriods();
   const plans = await pool.query('SELECT * FROM mantenimiento_rutinas WHERE activo ORDER BY id');

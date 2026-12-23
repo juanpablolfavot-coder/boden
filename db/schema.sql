@@ -18,6 +18,10 @@ CREATE TABLE IF NOT EXISTS ubicaciones (
   activo  BOOLEAN NOT NULL DEFAULT TRUE
 );
 
+-- Nivel del hotel. NULL = exterior o todavía sin asignar.
+ALTER TABLE ubicaciones ADD COLUMN IF NOT EXISTS piso TEXT
+  CHECK (piso IN ('subsuelo','planta_baja','primer_piso'));
+
 CREATE TABLE IF NOT EXISTS categorias (
   id      SERIAL PRIMARY KEY,
   nombre  TEXT NOT NULL,

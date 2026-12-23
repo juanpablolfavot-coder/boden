@@ -19,7 +19,7 @@
    modal('Nueva incidencia',grid(
      field('¿Qué problema encontraste? *','titulo','text','','required minlength="3"'),
      select('Urgencia','prioridad',['urgente','alta','media','baja'],'media'),
-     select('Habitación o sector *','ubicacion_id',(catalog.ubicaciones||[]).map(x=>[x.id,x.nombre])),
+     OS.placeFields(catalog.ubicaciones,{required:true}),
      select('Tipo de incidencia','categoria_id',opts(catalog.categorias,'Sin categoría')),
      (equipment.length?select('Equipo o instalación (opcional)','equipo_id',opts(equipment,'Sin equipo asociado')):''),
      textarea('Descripción del desperfecto','descripcion'),
@@ -52,7 +52,7 @@
      '</div>';
    modal(a.codigo+' · '+a.titulo,'<div class="detail-grid">'+[
      detail('Estado',OS.status(a.estado)),detail('Urgencia',OS.status(a.prioridad)),
-     detail('Ubicación',a.ubicacion),detail('Reportado por',a.reportado_nombre),
+     detail('Ubicación',[OS.floorName(a.ubicacion_piso),a.ubicacion].filter(Boolean).join(' · ')||'—'),detail('Reportado por',a.reportado_nombre),
      detail('Asignado a',a.asignado_nombre||'Pendiente'),detail('Equipo',a.equipo_nombre?(a.equipo_codigo+' · '+a.equipo_nombre):'Sin asociar'),
      detail('Vence',a.vence_at?date(a.vence_at):'Sin plazo'),detail('Fecha',date(a.created_at)),
      ...(a.verificada_at?[detail('Verificó',a.verificado_nombre||'Supervisión'),detail('Resultado de revisión',a.verificacion_nota||'Aprobado')]:[])

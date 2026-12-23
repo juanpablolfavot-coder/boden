@@ -167,6 +167,16 @@ h1{font-size:clamp(27px,2.9vw,37px);font-weight:400;line-height:1.25;letter-spac
 .annual-row:last-child{border-bottom:0}
 .annual-head{min-height:40px;background:#f7f3ee;color:#847668;font-size:10px;text-transform:uppercase;letter-spacing:.08em}
 .annual-task{display:flex;align-items:center;padding:10px 16px;border-right:1px solid #eee7df;color:#4a4037;font-size:12px;font-weight:500}
+.floor-group{border-bottom:1px solid #efe9e2;padding:4px 0}
+.floor-group summary{display:flex;align-items:baseline;gap:12px;padding:12px 0;cursor:pointer;color:#4a4037;font-size:14px}
+.floor-group summary::before{content:'▸';color:#8a6a45;font-size:11px}
+.floor-group[open] summary::before{content:'▾'}
+.floor-group summary::-webkit-details-marker{display:none}
+.floor-group summary strong{font-weight:500}
+.floor-group summary span{margin-left:auto;color:#817568;font-size:12px}
+.room-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(58px,1fr));gap:8px;padding:2px 0 14px}
+.room-chip{min-height:40px;padding:6px;border:1px solid #e4dbd0;background:#fffefa;color:#4a4037;font:inherit;font-size:13px;cursor:pointer;overflow-wrap:anywhere}
+.room-chip:hover{background:#f4ede4;border-color:#b79b78}
 .annual-edit{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .annual-edit small{color:#8a6a45;font-size:11px;text-decoration:underline;text-underline-offset:3px}
 .annual-edit:hover span{text-decoration:underline;text-underline-offset:3px}

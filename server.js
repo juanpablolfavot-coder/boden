@@ -3,6 +3,7 @@ const express = require('express');
 const cors = require('cors');
 const path = require('path');
 const { ensureSchema } = require('./src/db');
+const { ensureHotelRooms } = require('./src/hotel-rooms');
 const { sweepDueNotifications } = require('./src/notifications');
 const { syncAnnualMaintenance } = require('./src/annual-maintenance');
 const { syncRecurringMaintenance } = require('./src/recurring-maintenance');
@@ -50,6 +51,7 @@ const PORT = process.env.PORT || 3000;
 (async () => {
   try {
     await ensureSchema();
+    await ensureHotelRooms();
     await syncAnnualMaintenance();
     await syncRecurringMaintenance();
     app.listen(PORT, '0.0.0.0', () => console.log(`[BODEN] Servidor en http://0.0.0.0:${PORT}`));

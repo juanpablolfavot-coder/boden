@@ -81,25 +81,6 @@ async function ensureWorkflowBackup() {
   }
 }
 
-async function seedHotelRooms() {
-  // Números entregados en la hoja "Check list": 101-108 ... 601-608.
-  // La inserción es idempotente y no altera ubicaciones existentes.
-  let created = 0;
-  for (let floor = 1; floor <= 6; floor++) {
-    for (let room = 1; room <= 8; room++) {
-      const name = `Habitación ${floor * 100 + room}`;
-      const result = await pool.query(
-        `INSERT INTO ubicaciones(tipo,nombre)
-         SELECT 'habitacion',$1
-         WHERE NOT EXISTS (SELECT 1 FROM ubicaciones WHERE lower(nombre)=lower($1))`,
-        [name]
-      );
-      created += result.rowCount;
-    }
-  }
-  if (created) console.log(`[BODEN] Plan preventivo: ${created} habitaciones incorporadas desde la planilla.`);
-}
-
 async function ensurePlanBackup() {
   const client = await pool.connect();
   try {
@@ -177,5 +158,5 @@ async function seedIfEmpty() {
   console.log('[BODEN] Cuenta de administrador creada (credenciales configuradas de forma privada).');
 }
 
-module.exports = { pool, query, ensureSchema, seedHotelRooms, ensurePlanBackup, ensureWorkflowBackup };
+module.exports = { pool, query, ensureSchema, ensurePlanBackup, ensureWorkflowBackup };
 

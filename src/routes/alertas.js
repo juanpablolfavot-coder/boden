@@ -16,6 +16,7 @@ const SELECT_ALERTA = `
          c.nombre  AS categoria,
          u.nombre  AS ubicacion,
          u.tipo    AS ubicacion_tipo,
+         u.piso    AS ubicacion_piso,
          ur.nombre AS reportado_nombre,
          ua.nombre AS asignado_nombre,
          e.nombre AS equipo_nombre,

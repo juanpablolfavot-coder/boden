@@ -1,6 +1,7 @@
 const express = require('express');
 const { pool } = require('../db');
 const { auth, requireRole } = require('../auth');
+const { isFloor } = require('../hotel-rooms');
 
 const router = express.Router();
 
@@ -8,7 +9,7 @@ const router = express.Router();
 router.get('/', auth, async (req, res) => {
   try {
     const [ubic, cat, oper] = await Promise.all([
-      pool.query('SELECT id, tipo, nombre FROM ubicaciones WHERE activo = TRUE ORDER BY tipo, nombre'),
+      pool.query('SELECT id, tipo, nombre, piso FROM ubicaciones WHERE activo = TRUE ORDER BY tipo, nombre'),
       pool.query('SELECT id, nombre FROM categorias WHERE activo = TRUE ORDER BY nombre'),
       pool.query("SELECT id, nombre FROM usuarios WHERE rol IN ('mantenimiento','jefe_mantenimiento') AND activo = TRUE ORDER BY nombre"),
     ]);
@@ -24,27 +25,30 @@ router.get('/', auth, async (req, res) => {
 // Lista completa (incluye inactivos) para el panel admin
 router.get('/admin', auth, requireRole('admin'), async (req, res) => {
   const [ubic, cat] = await Promise.all([
-    pool.query('SELECT id, tipo, nombre, activo FROM ubicaciones ORDER BY activo DESC, tipo, nombre'),
+    pool.query('SELECT id, tipo, nombre, piso, activo FROM ubicaciones ORDER BY activo DESC, tipo, nombre'),
     pool.query('SELECT id, nombre, activo FROM categorias ORDER BY activo DESC, nombre'),
   ]);
   res.json({ ubicaciones: ubic.rows, categorias: cat.rows });
 });
 
 router.post('/ubicaciones', auth, requireRole('admin'), async (req, res) => {
-  const { tipo, nombre } = req.body || {};
+  const { tipo, nombre, piso } = req.body || {};
   if (!nombre) return res.status(400).json({ error: 'Falta el nombre' });
+  if (piso && !isFloor(piso)) return res.status(400).json({ error: 'Piso inválido' });
   const { rows } = await pool.query(
-    'INSERT INTO ubicaciones (tipo, nombre) VALUES ($1,$2) RETURNING *',
-    [tipo || 'habitacion', nombre.trim()]
+    'INSERT INTO ubicaciones (tipo, nombre, piso) VALUES ($1,$2,$3) RETURNING *',
+    [tipo || 'habitacion', nombre.trim(), piso || null]
   );
   res.status(201).json(rows[0]);
 });
 
 router.patch('/ubicaciones/:id', auth, requireRole('admin'), async (req, res) => {
-  const { nombre, tipo, activo } = req.body || {};
+  const { nombre, tipo, activo, piso } = req.body || {};
+  if (piso && !isFloor(piso)) return res.status(400).json({ error: 'Piso inválido' });
   const sets = [], params = [];
   if (nombre !== undefined) { params.push(nombre.trim()); sets.push(`nombre=$${params.length}`); }
   if (tipo !== undefined)   { params.push(tipo); sets.push(`tipo=$${params.length}`); }
+  if (piso !== undefined)   { params.push(piso || null); sets.push(`piso=$${params.length}`); }
   if (activo !== undefined) { params.push(!!activo); sets.push(`activo=$${params.length}`); }
   if (!sets.length) return res.status(400).json({ error: 'Nada para actualizar' });
   params.push(req.params.id);

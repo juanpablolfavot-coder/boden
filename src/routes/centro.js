@@ -11,7 +11,7 @@ router.get('/verificacion-plan',requireRole('jefe_mantenimiento','admin'),run(as
     (SELECT count(*)::int FROM mantenimiento_anual WHERE activo) AS plan_anual,
     (SELECT count(*)::int FROM mantenimiento_rutinas WHERE activo) AS rutinas,
     (SELECT count(*)::int FROM mantenimiento_rutina_ejecuciones) AS ejecuciones_rutinas,
-    (SELECT count(*)::int FROM ubicaciones WHERE tipo='habitacion' AND nombre ~ '^Habitación [1-6]0[1-8]$') AS habitaciones_plan,
+    (SELECT count(*)::int FROM ubicaciones WHERE tipo='habitacion' AND activo AND piso IS NOT NULL) AS habitaciones_plan,
     (SELECT count(*)::int FROM usuarios WHERE activo) AS usuarios_activos,
     (SELECT count(*)::int FROM notificaciones) AS notificaciones,
     (SELECT count(*)::int FROM auditoria) AS auditoria`);

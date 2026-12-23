@@ -150,7 +150,7 @@ async function navigate(page){
  if(page==='personal'&&!isManager())page='inicio';
  if(!isAdmin()&&['turnos','espacios'].includes(page))page='inicio';
  if(!titles[page])page=isMaint()?'inicio':'alertas';
- S.page=page;S.q='';S.filter='';S.menu=false;
+ S.page=page;S.q='';S.filter='';S.floor='';S.menu=false;
  const layout=document.getElementById('layout');if(layout)layout.classList.remove('menu-open');
  document.querySelectorAll('[data-nav]').forEach(n=>n.classList.toggle('active',n.dataset.nav===page));
  const crumb=document.getElementById('crumb');if(crumb)crumb.textContent=titles[page];
@@ -167,6 +167,7 @@ function modal(title,html,submit,label='Guardar'){
  document.body.appendChild(d);
  d.addEventListener('click',e=>{if(e.target===d)d.remove()});
  if(submit)d.querySelector('form').addEventListener('submit',async(e)=>{e.preventDefault();const btn=d.querySelector('#save-btn');btn.disabled=true;try{const form=new FormData(e.currentTarget);await submit(Object.fromEntries(form.entries()),e.currentTarget);d.remove();toast('Operación guardada correctamente');await navigate(S.page);}catch(error){toast(error.message,true);btn.disabled=false;}});
+ else d.querySelector('form').addEventListener('submit',e=>e.preventDefault()); // fichas: sus botones no deben recargar la página
  setTimeout(()=>d.querySelector('input,select,textarea')?.focus(),40);
 }
 function close(){document.querySelector('.dialog-backdrop')?.remove();}
@@ -174,13 +175,33 @@ const field=(label,name,type='text',value='',extra='',span2=false)=>'<div class=
 const textarea=(label,name,value='',span2=true)=>'<div class="field'+(span2?' span2':'')+'"><label>'+E(label)+'</label><textarea name="'+E(name)+'" rows="3">'+E(value)+'</textarea></div>';
 const select=(label,name,values,value='',span2=false)=>'<div class="field'+(span2?' span2':'')+'"><label>'+E(label)+'</label><select name="'+E(name)+'">'+values.map(v=>{const [id,label]=Array.isArray(v)?v:[v,status(v)];return '<option value="'+E(id)+'"'+(String(value)===String(id)?' selected':'')+'>'+E(label)+'</option>'}).join('')+'</select></div>';
 const opts=(rows,initial='Sin asignar',label='nombre')=>[['',initial],...(rows||[]).map(x=>[x.id,x[label]])];
+// Pisos del hotel (mismas claves que src/hotel-rooms.js y db/schema.sql).
+const floors=[['subsuelo','Subsuelo'],['planta_baja','Planta baja'],['primer_piso','Primer piso']];
+const floorName=(key)=>floors.find(x=>x[0]===key)?.[1]||'';
+const byPlace=(a,b)=>(a.tipo==='habitacion'?0:1)-(b.tipo==='habitacion'?0:1)||String(a.nombre).localeCompare(String(b.nombre),'es',{numeric:true});
+let pickerPlaces=[];
+const placeOptions=(floor,value)=>'<option value="">Elegí el lugar</option>'+pickerPlaces.filter(x=>(x.piso||'sin')===floor).map(x=>'<option value="'+E(x.id)+'"'+(String(x.id)===String(value)?' selected':'')+'>'+E(x.nombre)+'</option>').join('');
+// Primero el piso, después la habitación o el sector de ese piso.
+function placeFields(places,{value='',required=false,current=''}={}){
+ pickerPlaces=[...(places||[])].sort(byPlace);
+ if(value&&!pickerPlaces.some(x=>String(x.id)===String(value)))pickerPlaces.push({id:value,nombre:(current||'Ubicación actual')+' (deshabilitada)',piso:null});
+ const chosen=pickerPlaces.find(x=>String(x.id)===String(value)),floor=chosen?(chosen.piso||'sin'):'';
+ const list=[['',required?'Elegí el piso':'Sin ubicación específica'],...floors,...(pickerPlaces.some(x=>!x.piso)?[['sin','Otros sectores (sin piso)']]:[])];
+ return '<div class="field"><label for="form-piso">Piso'+(required?' *':'')+'</label><select id="form-piso" data-floor'+(required?' required':'')+'>'+list.map(x=>'<option value="'+x[0]+'"'+(x[0]===floor?' selected':'')+'>'+E(x[1])+'</option>').join('')+'</select></div>'+
+ '<div class="field"><label for="form-ubicacion">Habitación o sector'+(required?' *':'')+'</label><select id="form-ubicacion" name="ubicacion_id" required'+(floor?'':' disabled')+'>'+placeOptions(floor,value)+'</select></div>';
+}
+document.addEventListener('change',e=>{
+ if(!e.target.matches('[data-floor]'))return;
+ const place=e.target.form.querySelector('[name="ubicacion_id"]');
+ place.innerHTML=placeOptions(e.target.value,'');place.disabled=!e.target.value;
+});
 function empty(title,msg,ico='box',button=''){
  return '<div class="empty"><div class="empty-ico">'+I(ico)+'</div><strong>'+E(title)+'</strong><p>'+E(msg)+'</p>'+button+'</div>';
 }
 const pageHead=(title,subtitle,action='')=>'<div class="page-head"><div><div class="overline" style="margin-bottom:10px">BÖDEN / OPERACIONES</div><h1>'+E(title)+'</h1><p>'+E(subtitle)+'</p></div><div class="page-actions">'+action+'</div></div>';
 const btn=(text,action,id='',style='btn-primary')=>'<button class="btn '+style+'" data-action="'+E(action)+'" '+(id!==''?'data-id="'+E(id)+'"':'')+'>'+E(text)+'</button>';
 const table=(columns,rows)=>'<div class="panel table-wrap"><table class="data-table"><thead><tr>'+columns.map(x=>'<th>'+E(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table></div>';
-const OS=window.OS={S,I,E,fdate,dateField,humanText,number,status,badge,api,toast,isManager,isMaint,login,init,navigate,logout,modal,close,field,textarea,select,opts,empty,pageHead,btn,table,actions:{},loadPage:async()=>{},filterView:()=>{}};
+const OS=window.OS={S,I,E,fdate,dateField,humanText,number,status,badge,api,toast,isManager,isMaint,login,init,navigate,logout,modal,close,field,textarea,select,opts,floors,floorName,byPlace,placeFields,empty,pageHead,btn,table,actions:{},loadPage:async()=>{},filterView:()=>{}};
 OS.actions.notifications=async()=>{await refreshNotifications();const rows=S.notifications.length?S.notifications.map(x=>'<div class="activity"><div class="activity-symbol">'+I('bell')+'</div><div class="activity-main"><strong>'+E(x.titulo)+'</strong><small>'+E(x.cuerpo)+' · '+E(fdate(x.created_at,true))+'</small></div></div>').join(''):empty('Sin novedades','No tenés notificaciones pendientes.','check');const enabled=pushAvailable()&&Notification.permission==='granted'&&localStorage.getItem('boden_push_enabled')==='1';const push=pushAvailable()?'<div class="row-actions" style="margin-top:18px">'+(enabled?'<span class="badge green">Avisos del dispositivo activos</span>':'<button class="btn btn-soft" data-action="enablePush">Activar avisos en este dispositivo</button>')+'</div>':'';modal('Notificaciones',rows+push,null);await Promise.all(S.notifications.filter(x=>!x.leida_at).map(x=>api('/notificaciones/'+x.id+'/leida',{method:'PATCH'}).catch(()=>null)));await refreshNotifications();};
 OS.actions.enablePush=async()=>{await enablePush();close();toast('Notificaciones activadas en este dispositivo');};
 document.addEventListener('click',async(e)=>{
@@ -201,7 +222,7 @@ document.addEventListener('submit',async(e)=>{
  catch(error){document.getElementById('login-error').textContent=error.message;b.disabled=false;}
 });
 document.addEventListener('input',e=>{if(e.target.matches('[data-search]')){S.q=e.target.value.toLowerCase().trim();OS.filterView();}});
-document.addEventListener('change',e=>{if(e.target.matches('[data-filter]')){S.filter=e.target.value;OS.filterView();}});
+document.addEventListener('change',e=>{if(e.target.matches('[data-filter]')){S.filter=e.target.value;OS.filterView();}if(e.target.matches('[data-floor-filter]')){S.floor=e.target.value;OS.filterView();}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')close();});
 init();
 })();
