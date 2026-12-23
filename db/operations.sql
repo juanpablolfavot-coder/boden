@@ -107,6 +107,10 @@ CREATE TABLE IF NOT EXISTS alerta_novedades (
   nueva_alerta_id INTEGER REFERENCES alertas(id) ON DELETE SET NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- Seguimiento: lo pendiente pasa solo a incidencia al empezar el mes siguiente.
+ALTER TABLE alerta_novedades ADD COLUMN IF NOT EXISTS seguir BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE alerta_novedades ADD COLUMN IF NOT EXISTS resuelta_at TIMESTAMPTZ;
+ALTER TABLE alerta_novedades ADD COLUMN IF NOT EXISTS resuelta_por INTEGER REFERENCES usuarios(id);
 CREATE INDEX IF NOT EXISTS idx_alerta_novedades_alerta ON alerta_novedades(alerta_id);
 
 CREATE TABLE IF NOT EXISTS mantenimiento_anual_ejecuciones (

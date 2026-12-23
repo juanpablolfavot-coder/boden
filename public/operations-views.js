@@ -89,7 +89,7 @@ function results(){
  }
  if(S.page==='alertas'){
   const rows=filtered(data,['titulo','descripcion','codigo','ubicacion','asignado_nombre','reportado_nombre']).filter(x=>!S.floor||(x.lugares_pisos?.length?x.lugares_pisos.includes(S.floor):(x.ubicacion_piso||'sin')===S.floor)).map(x=>'<tr><td><span class="mono">'+E(x.codigo)+'</span><span class="cell-title">'+E(x.titulo)+'</span>'+muted(OS.humanText(x.descripcion).slice(0,70))+'</td><td>'+(x.lugares_total?'Habitaciones'+muted(OS.floors.filter(f=>x.lugares_pisos?.includes(f[0])).map(f=>f[1]).join(' · ')):E(x.ubicacion||'—')+(x.ubicacion_piso?muted(OS.floorName(x.ubicacion_piso)):''))+'</td><td>'+badge(x.prioridad)+'</td><td>'+badge(x.estado)+(x.lugares_total?muted(x.lugares_hechos+' de '+x.lugares_total+' habitaciones'):'')+'</td><td>'+E(x.asignado_nombre||'Sin asignar')+'</td><td>'+E(fdate(x.created_at,true))+(x.vence_at&&!['cerrada','cancelada'].includes(x.estado)?(new Date(x.vence_at)<new Date()?'<span class="cell-sub red-text">Venció ':'<span class="cell-sub">Vence ')+E(fdate(x.vence_at,true))+'</span>':'')+'</td><td><div class="row-actions">'+action('Ver','alertDetail',x.id)+(isMaint()&&x.estado==='nueva'?action('Tomar','alertTake',x.id,'btn-primary'):'')+'</div></td></tr>');
-  return rows.length?table(['Alerta','Ubicación','Prioridad','Estado','Asignado','Reportada / plazo',''],rows):empty(S.q||S.filter||S.floor?'Sin resultados con estos filtros':'Sin alertas','Recepción y mantenimiento pueden reportar incidentes desde el celular.','bell',btn('Crear alerta','newAlert'));
+  return (S.page==='alertas'&&isManager()?OS.pendingPanel(S.data.pendientes):'')+(rows.length?table(['Alerta','Ubicación','Prioridad','Estado','Asignado','Reportada / plazo',''],rows):empty(S.q||S.filter||S.floor?'Sin resultados con estos filtros':'Sin alertas','Recepción y mantenimiento pueden reportar incidentes desde el celular.','bell',btn('Crear alerta','newAlert')));
  }
  return empty('Sin registros','Todavía no hay información.','info');
 }
@@ -119,6 +119,7 @@ OS.loadPage=async(page)=>{
  }
  const route={alertas:'/alertas',trabajos:'/trabajos',equipos:'/equipos',preventivos:'/preventivos',stock:'/stock',herramientas:'/herramientas'}[page];
  if(!route)throw Error('Sección no disponible');
+ if(page==='alertas'&&isManager())S.data.pendientes=await api('/alertas/pendientes').catch(()=>[]);
  const records=await api(route);renderList(page,records);
 };
 OS.types=types;

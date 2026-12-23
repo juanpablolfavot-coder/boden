@@ -209,6 +209,21 @@ h1{font-size:clamp(27px,2.9vw,37px);font-weight:400;line-height:1.25;letter-spac
 .room-note p{margin:4px 0;white-space:pre-line;overflow-wrap:anywhere}
 .room-note small{color:#817568;font-size:12px}
 .room-note .row-actions,.note-form>.row-actions{margin-top:10px}
+.note-state{display:block;margin-top:4px;color:#8a5a16;font-size:12px}
+.note-state.ok{color:#376543}
+[data-follow][hidden]{display:none!important}
+[data-follow]{grid-column:1/-1}
+.note-history{margin-top:14px}
+.note-history summary,.pending-panel summary{cursor:pointer;color:#4a4037;font-size:13px}
+.note-history summary{padding:10px 0}
+.pending-panel{margin-bottom:18px}
+.pending-panel summary{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;padding:16px 20px}
+.pending-panel summary::before{content:'▸';color:#8a6a45}
+.pending-panel[open] summary::before{content:'▾'}
+.pending-panel summary::-webkit-details-marker{display:none}
+.pending-panel summary strong{font-weight:500;font-size:14px}
+.pending-panel summary span{color:#817568;font-size:12px}
+.pending-list{max-height:420px;overflow-y:auto;padding:0 20px 12px}
 .note-form{padding:16px;margin-bottom:12px;border:1px solid #e4dbd0;background:#fbf8f4}
 .month-picker input[type="radio"]{width:16px;height:16px;min-height:0;margin:0;padding:0;flex:none}
 .month-picker>.note-types{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}

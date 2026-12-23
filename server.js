@@ -4,6 +4,7 @@ const cors = require('cors');
 const path = require('path');
 const { ensureSchema } = require('./src/db');
 const { ensureHotelRooms } = require('./src/hotel-rooms');
+const { syncRoomFollowups } = require('./src/room-followup');
 const { sweepDueNotifications } = require('./src/notifications');
 const { syncAnnualMaintenance } = require('./src/annual-maintenance');
 const { syncRecurringMaintenance } = require('./src/recurring-maintenance');
@@ -59,6 +60,10 @@ const PORT = process.env.PORT || 3000;
     annualTimer.unref();
     const recurringTimer = setInterval(() => syncRecurringMaintenance().catch((e) => console.error('[BODEN] Rutinas preventivas:', e.message)), 6 * 60 * 60 * 1000);
     recurringTimer.unref();
+    // Un error acá no debe impedir que el sistema arranque.
+    const followups = () => syncRoomFollowups().catch((e) => console.error('[BODEN] Seguimiento de habitaciones:', e.message));
+    followups();
+    setInterval(followups, 60 * 60 * 1000).unref();
     if (process.env.BODEN_SIMPLE_MIGRATION === '1') {
       sweepDueNotifications().catch((e) => console.error('[BODEN] Vencimientos:', e.message));
       const timer = setInterval(() => sweepDueNotifications().catch((e) => console.error('[BODEN] Vencimientos:', e.message)), 5 * 60 * 1000);

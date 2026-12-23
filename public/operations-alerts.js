@@ -64,44 +64,65 @@
  }
  // Comentarios, fotos y problemas de cada habitación, debajo de la lista.
  let lastRoom='';
- const noteTypes=[['comentario','Comentario','Cómo quedó o qué pasa'],['problema','Problema de este trabajo','Queda en esta tarea y avisa a jefatura'],['ajeno','Otro problema','Crea una incidencia nueva para la habitación']];
+ const noteTypes=[['comentario','Comentario','Cómo quedó o qué pasa'],['problema','Problema de este trabajo','Avisa a jefatura y queda pendiente hasta resolverse'],['ajeno','Otro problema','Crea una incidencia nueva para la habitación']];
  const canNote=a=>['asignada','en_proceso'].includes(a.estado)&&(isManager()||(isMaint()&&Number(a.asignado_a)===Number(S.user.id)));
+ const noteLabels={comentario:'Comentario',problema:'Problema del trabajo',ajeno:'Otro problema'};
+ const nextMonth=value=>{const [y,m]=new Date(value).toLocaleDateString('sv-SE',{timeZone:'America/Argentina/Cordoba'}).split('-').map(Number);return new Date(Date.UTC(y,m,1,12)).toLocaleDateString('es-AR',{day:'numeric',month:'long',timeZone:'UTC'});};
+ // a = tarea abierta (para saber si el técnico puede resolver); sin a, es la lista de jefatura.
+ function noteRow(n,a=null){
+   const key=E(n.alerta_id+':'+n.id),button=(label,action,id)=>'<button type="button" class="btn btn-sm btn-soft" data-action="'+action+'" data-id="'+id+'">'+E(label)+'</button>';
+   const state=n.pendiente?'<span class="note-state">Pendiente: el '+nextMonth(n.created_at)+' pasa sola a incidencia</span>':n.resuelta_at?'<span class="note-state ok">Resuelto por '+e(n.resuelta_nombre)+' · '+date(n.resuelta_at)+'</span>':'';
+   const buttons=(n.tiene_foto?button('Ver foto','notePhoto',key):'')+(n.nueva_alerta_id?button(n.nueva_codigo+' · '+OS.status(n.nueva_estado),'alertDetail',E(n.nueva_alerta_id)):'')+
+     (n.pendiente&&(isManager()||(a&&canNote(a)))?button('Ya está resuelto','noteResolve',key):'')+
+     (!n.nueva_alerta_id&&!n.resuelta_at&&isManager()?button('Crear incidencia ahora','noteIncident',key):'')+
+     (n.resuelta_at&&!n.nueva_alerta_id&&isManager()?button('Volver a pendiente','noteReopen',key):'')+(a?'':button('Ver tarea','alertDetail',E(n.alerta_id)));
+   return '<div class="room-note '+E(n.tipo)+'"><strong>'+E(n.habitacion)+' · '+noteLabels[n.tipo]+'</strong>'+(n.texto?'<p>'+E(n.texto)+'</p>':'')+'<small>'+(a&&String(a.id)===String(n.alerta_id)?'':E(n.tarea)+' · ')+e(n.usuario_nombre)+' · '+date(n.created_at)+'</small>'+state+(buttons?'<div class="row-actions">'+buttons+'</div>':'')+'</div>';
+ }
+ // Panel de jefatura arriba de la lista de tareas.
+ OS.pendingPanel=list=>list?.length?'<details class="panel pending-panel"'+(list.length<=5?' open':'')+'><summary><strong>Pendientes de habitaciones · '+list.length+'</strong><span>Lo que no se resuelva pasa a incidencia al empezar el mes que viene</span></summary><div class="pending-list">'+list.map(n=>noteRow(n)).join('')+'</div></details>':'';
+ const changeNote=accion=>async key=>{
+   const [id,nid]=key.split(':'),saved=await call('/alertas/'+id+'/novedades/'+nid,{accion},'PATCH');
+   toast(saved.nueva_codigo?'Se creó la incidencia '+saved.nueva_codigo:accion==='resolver'?'Marcado como resuelto':'Volvió a pendientes');
+   if(openTask&&String(openTask.id)===id){openTask.novedades=saved.novedades;drawNotes();const box=document.getElementById('room-checklist');if(box)box.innerHTML=checklist(openTask);}
+   if(S.page==='alertas'&&document.querySelector('.dialog-backdrop')===null)await OS.navigate('alertas');
+   else if(S.data.pendientes){S.data.pendientes=await api('/alertas/pendientes').catch(()=>S.data.pendientes);if(S.page==='alertas')OS.filterView();}
+ };
+ OS.actions.noteResolve=changeNote('resolver');OS.actions.noteReopen=changeNote('reabrir');OS.actions.noteIncident=changeNote('incidencia');
  function roomNotes(a,form=false){
    if(!(a.lugares||[]).length)return '';
-   const list=a.novedades||[];if(!list.length&&!canNote(a))return '';
-   const labels={comentario:'Comentario',problema:'Problema del trabajo',ajeno:'Otro problema'};
-   const rows=list.map(n=>'<div class="room-note '+E(n.tipo)+'"><strong>'+E(n.habitacion)+' · '+labels[n.tipo]+'</strong>'+(n.texto?'<p>'+E(n.texto)+'</p>':'')+'<small>'+e(n.usuario_nombre)+' · '+date(n.created_at)+'</small>'+
-     (n.tiene_foto||n.nueva_alerta_id?'<div class="row-actions">'+(n.tiene_foto?'<button type="button" class="btn btn-sm btn-soft" data-action="notePhoto" data-id="'+E(n.id)+'">Ver foto</button>':'')+(n.nueva_alerta_id?'<button type="button" class="btn btn-sm btn-soft" data-action="alertDetail" data-id="'+E(n.nueva_alerta_id)+'">'+E(n.nueva_codigo)+' · '+E(OS.status(n.nueva_estado))+'</button>':'')+'</div>':'')+'</div>').join('');
+   const list=a.novedades||[],before=a.antecedentes||[];if(!list.length&&!before.length&&!canNote(a))return '';
+   const rows=list.map(n=>noteRow(n,a)).join('');
    const editor=form?'<div class="note-form"><div class="form-grid">'+
      select('Habitación','nota_lugar',roomsOf(a).map(x=>[x.ubicacion_id,x.nombre]),lastRoom)+
      '<fieldset class="field span2 month-picker"><legend>¿Qué querés contar?</legend><div class="note-types">'+noteTypes.map((x,i)=>'<label><input type="radio" name="nota_tipo" value="'+x[0]+'"'+(i?'':' checked')+'><span>'+x[1]+'<small>'+x[2]+'</small></span></label>').join('')+'</div></fieldset>'+
      textarea('Descripción','nota_texto')+
      '<div class="field span2"><label for="nota-foto">Foto (opcional)</label><input id="nota-foto" type="file" name="nota_foto" accept="image/*"></div>'+
+     '<label class="check-line span2" data-follow><input type="checkbox" name="nota_seguir"><span>Hay que revisarlo: si nadie lo resuelve, el mes que viene pasa a incidencia</span></label>'+
      '<div class="span2" data-priority hidden>'+select('Urgencia de la incidencia nueva','nota_prioridad',['urgente','alta','media','baja'],'media')+'</div>'+
      '</div><div class="row-actions"><button type="button" class="btn btn-soft" data-action="cancelNote">Cancelar</button><button type="button" class="btn btn-primary" data-action="saveNote">Guardar</button></div></div>':
      canNote(a)?'<button type="button" class="btn btn-soft" data-action="openNote">+ Comentario, foto o problema</button>':'';
-   return '<div class="overline section-label">NOVEDADES POR HABITACIÓN'+(list.length?' · '+list.length:'')+'</div>'+editor+rows;
+   return '<div class="overline section-label">NOVEDADES POR HABITACIÓN'+(list.length?' · '+list.length:'')+'</div>'+editor+rows+(before.length?'<details class="note-history"'+(before.some(n=>n.pendiente||(n.nueva_alerta_id&&!['cerrada','cancelada'].includes(n.nueva_estado)))?' open':'')+'><summary>Qué se informó en meses anteriores · '+before.length+'</summary>'+before.map(n=>noteRow(n,a)).join('')+'</details>':'');
  }
  const drawNotes=(form=false)=>{const box=document.getElementById('room-notes');if(box&&openTask)box.innerHTML=roomNotes(openTask,form);return box;};
  OS.actions.openNote=async()=>{const box=drawNotes(true);box?.querySelector('.note-form')?.scrollIntoView({block:'nearest'});};
  OS.actions.cancelNote=async()=>{drawNotes();};
- OS.actions.notePhoto=async nid=>{
-   const n=openTask?.novedades?.find(x=>String(x.id)===nid);if(!n)return;
-   const {url}=await api('/alertas/'+openTask.id+'/novedades/'+nid+'/foto');showPhoto(url,n.habitacion+(n.texto?' · '+n.texto.slice(0,120):''));
+ OS.actions.notePhoto=async key=>{
+   const [id,nid]=key.split(':'),n=[...(openTask?.novedades||[]),...(openTask?.antecedentes||[]),...(S.data.pendientes||[])].find(x=>String(x.id)===nid);if(!n)return;
+   const {url}=await api('/alertas/'+id+'/novedades/'+nid+'/foto');showPhoto(url,n.habitacion+(n.texto?' · '+n.texto.slice(0,120):''));
  };
  OS.actions.saveNote=async()=>{
    const a=openTask,form=document.getElementById('dialog-form'),button=form?.querySelector('[data-action="saveNote"]');if(!a||!button||button.disabled)return;
    const f=form.elements;button.disabled=true;
    try{
      const file=f.nota_foto.files[0],foto=await imageFile(file);
-     const saved=await call('/alertas/'+a.id+'/novedades',{ubicacion_id:Number(f.nota_lugar.value),tipo:f.nota_tipo.value,texto:f.nota_texto.value,foto,prioridad:f.nota_prioridad.value});
+     const saved=await call('/alertas/'+a.id+'/novedades',{ubicacion_id:Number(f.nota_lugar.value),tipo:f.nota_tipo.value,texto:f.nota_texto.value,foto,seguir:f.nota_seguir.checked,prioridad:f.nota_prioridad.value});
      a.novedades=saved.novedades;
      toast(saved.nueva_codigo?'Se creó la incidencia '+saved.nueva_codigo:'Novedad guardada');
      if(openTask!==a)return;
      drawNotes();const box=document.getElementById('room-checklist');if(box)box.innerHTML=checklist(a);
    }catch(error){button.disabled=false;throw error;}
  };
- document.addEventListener('change',ev=>{if(ev.target.name==='nota_tipo')ev.target.form.querySelector('[data-priority]').hidden=ev.target.value!=='ajeno';});
+ document.addEventListener('change',ev=>{if(ev.target.name==='nota_tipo'){ev.target.form.querySelector('[data-priority]').hidden=ev.target.value!=='ajeno';ev.target.form.querySelector('[data-follow]').hidden=ev.target.value!=='comentario';}});
  OS.actions.checkItem=async(index)=>{
    const box=document.getElementById('room-checklist');if(!box||!openTask)return;
    activeItem=Number(index)<0?null:itemsOf(openTask)[Number(index)];

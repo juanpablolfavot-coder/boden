@@ -18,3 +18,11 @@ test('un problema exige explicación y habitación', () => {
   assert.equal(validateNote({ ubicacion_id: 5, tipo: 'otro', texto: 'Pierde agua' }).ok, false);
   assert.equal(validateNote({ ubicacion_id: 5, tipo: 'ajeno', texto: 'Pierde agua', prioridad: 'x' }).value.prioridad, 'media');
 });
+
+test('los problemas quedan pendientes; los comentarios, solo si lo piden', () => {
+  const follow = body => validateNote({ ubicacion_id: 5, texto: 'Pierde agua', ...body }).value.seguir;
+  assert.equal(follow({ tipo: 'problema' }), true);
+  assert.equal(follow({ tipo: 'comentario' }), false);
+  assert.equal(follow({ tipo: 'comentario', seguir: true }), true);
+  assert.equal(follow({ tipo: 'ajeno', seguir: true }), false);
+});
