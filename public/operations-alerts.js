@@ -111,7 +111,7 @@
      detail('Estado',OS.status(a.estado)),detail('Urgencia',OS.status(a.prioridad)),
      detail('Ubicación',[OS.floorName(a.ubicacion_piso),a.ubicacion].filter(Boolean).join(' · ')||'—'),detail('Reportado por',a.reportado_nombre),
      detail('Asignado a',a.asignado_nombre||'Pendiente'),detail('Equipo',a.equipo_nombre?(a.equipo_codigo+' · '+a.equipo_nombre):'Sin asociar'),
-     detail('Vence',a.vence_at?date(a.vence_at):'Sin plazo'),detail('Fecha',date(a.created_at)),
+     detail('Plazo',a.vence_at?(a.inicia_el?'Del '+fdate(a.inicia_el)+' al '+date(a.vence_at):'Hasta '+date(a.vence_at)):'Sin plazo'),detail('Fecha',date(a.created_at)),
      ...(a.verificada_at?[detail('Verificó',a.verificado_nombre||'Supervisión'),detail('Resultado de revisión',a.verificacion_nota||'Aprobado')]:[])
    ].join('')+'</div><div class="overline section-label">DESCRIPCIÓN</div><div class="detail-desc">'+e(humanText(a.descripcion))+'</div><div id="room-checklist">'+checklist(a)+'</div>'+
     (gallery?'<div class="overline section-label">FOTOGRAFÍAS</div><div class="incident-gallery">'+gallery+'</div>':'')+
@@ -119,11 +119,12 @@
  };
  OS.actions.alertAssign=async(id)=>{
    if(!isManager())throw Error('Solo jefatura puede asignar avisos');
+   const current=String(openTask?.id)===String(id)&&openTask.vence_at?new Date(openTask.vence_at).toLocaleString('sv-SE',{timeZone:'America/Argentina/Cordoba'}).slice(0,16).replace(' ','T'):'';
    OS.close();const catalog=S.cat||await api('/catalogos');S.cat=catalog;
    const available=catalog.operarios||[];if(!available.length)throw Error('Primero registrá técnicos activos desde Personal y permisos');
    modal('Asignar técnico y plazo',grid(
      select('Responsable de la reparación','asignado_a',available.map(x=>[x.id,x.nombre])),
-     field('Fecha y hora límite','vence_at','datetime-local','','required')
+     field('Fecha y hora límite','vence_at','datetime-local',current,'required')
    ),b=>call('/alertas/'+id+'/asignar',{asignado_a:Number(b.asignado_a),vence_at:b.vence_at},'PATCH'),'Asignar');
  };
 })(window.OS);

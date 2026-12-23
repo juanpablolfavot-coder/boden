@@ -84,6 +84,11 @@ DO $$ BEGIN
   END IF;
 END $$;
 
+-- Plazo dentro del mes. En meses más cortos vale el último día.
+ALTER TABLE mantenimiento_anual ADD COLUMN IF NOT EXISTS dia_desde SMALLINT NOT NULL DEFAULT 1 CHECK (dia_desde BETWEEN 1 AND 31);
+ALTER TABLE mantenimiento_anual ADD COLUMN IF NOT EXISTS dia_hasta SMALLINT NOT NULL DEFAULT 31 CHECK (dia_hasta BETWEEN 1 AND 31);
+ALTER TABLE alertas ADD COLUMN IF NOT EXISTS inicia_el DATE;
+
 CREATE TABLE IF NOT EXISTS mantenimiento_anual_ejecuciones (
   id BIGSERIAL PRIMARY KEY,
   plan_id BIGINT NOT NULL REFERENCES mantenimiento_anual(id) ON DELETE CASCADE,

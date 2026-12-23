@@ -161,7 +161,10 @@ router.patch('/:id/tomar', auth, requireRole('mantenimiento', 'jefe_mantenimient
 
 // PATCH /api/alertas/:id/asignar  (jefe asigna a alguien)
 router.patch('/:id/asignar', auth, requireRole('jefe_mantenimiento', 'admin'), async (req, res) => {
-  const { asignado_a, vence_at } = req.body || {};
+  const { asignado_a } = req.body || {};
+  let { vence_at } = req.body || {};
+  // El formulario manda la hora local sin huso; sin esto la base la toma como UTC.
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(vence_at || '')) vence_at += '-03:00';
   if (!asignado_a) return res.status(400).json({ error: 'Falta el operario' });
   const alerta = await getAlerta(req.params.id);
   if (!alerta) return res.status(404).json({ error: 'No encontrada' });

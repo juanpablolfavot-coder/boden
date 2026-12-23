@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { validateMark } = require('../src/room-checklist');
 const { validateTransition } = require('../src/maintenance-policy');
-const { validateAnnualPlan } = require('../src/annual-plan');
+const { validateAnnualPlan, taskWindow } = require('../src/annual-plan');
 
 const tecnico = { id: 7, rol: 'mantenimiento' };
 const jefe = { id: 1, rol: 'jefe_mantenimiento' };
@@ -37,4 +37,11 @@ test('los equipos se limpian, no se repiten y necesitan un piso', () => {
   assert.equal(check({ pisos: [], equipos: ['Fancoil'] }).ok, false);
   assert.equal(check({ equipos: ['x'] }).ok, false);
   assert.deepEqual(check({ equipos: [] }).value, { equipos: [] });
+});
+
+test('el plazo respeta los días elegidos y el largo de cada mes', () => {
+  assert.deepEqual(taskWindow({ dia_desde: 5, dia_hasta: 20 }, 2026, 12), { from: '2026-12-05', to: '2026-12-20' });
+  assert.deepEqual(taskWindow({ dia_desde: 1, dia_hasta: 31 }, 2027, 2), { from: '2027-02-01', to: '2027-02-28' });
+  assert.equal(validateAnnualPlan({ dia_desde: 20, dia_hasta: 5 }, { partial: true }).ok, false);
+  assert.equal(validateAnnualPlan({ dia_desde: 0, dia_hasta: 5 }, { partial: true }).ok, false);
 });

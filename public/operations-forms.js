@@ -106,11 +106,14 @@ const annualFields=(places,p={})=>{
  const roomsIn=floor=>arr(places).filter(x=>x.tipo==='habitacion'&&x.piso===floor).length;
  return grid(field('Actividad *','titulo','text',p.titulo||'','required minlength="3" maxlength="180"',true),
  '<fieldset class="field span2 month-picker"><legend>Meses programados *</legend><div>'+months.map((m,i)=>'<label><input type="checkbox" name="mes" value="'+(i+1)+'"'+(chosen.includes(i+1)?' checked':'')+'><span>'+E(m)+'</span></label>').join('')+'</div></fieldset>',
+ field('Plazo: desde el día *','dia_desde','number',p.dia_desde??1,'required min="1" max="31" step="1"'),
+ field('Hasta el día *','dia_hasta','number',p.dia_hasta??31,'required min="1" max="31" step="1"'),
+ '<p class="muted small span2 field-note">Es el plazo dentro de cada mes marcado: del 1 al 31 es todo el mes. En los meses más cortos vale el último día.</p>',
  '<fieldset class="field span2 month-picker floor-picker"><legend>¿Se hace habitación por habitación? (opcional)</legend><div>'+OS.floors.map(f=>'<label><input type="checkbox" name="piso" value="'+f[0]+'"'+(pisos.includes(f[0])?' checked':'')+'><span>'+E(f[1])+'<small>'+roomsIn(f[0])+' habitaciones</small></span></label>').join('')+'</div><p class="muted small">Elegí los pisos y el responsable va marcando cada habitación terminada. Sin pisos, es una sola tarea general.</p></fieldset>',
  '<fieldset class="field span2 month-picker"><legend>¿Qué equipos se hacen en cada habitación? (opcional)</legend><div>'+[...known.values()].map(x=>'<label><input type="checkbox" name="equipo" value="'+E(x)+'"'+(chosenItems.includes(x)?' checked':'')+'><span>'+E(x)+'</span></label>').join('')+'</div><input class="other-item" name="equipo_otro" placeholder="Otro equipo (si son varios, separalos con comas)" aria-label="Otro equipo"></fieldset>',
  textarea('Instrucciones (se copian en cada tarea nueva)','instrucciones',p.instrucciones||''),
  p.id?select('Estado','activo',[['true','Activa'],['false','Pausada (no genera tareas)']],String(p.activo),true):'')+
- '<p class="muted small">Si marcás el mes en curso, la tarea se crea al guardar. Las tareas ya creadas no se cancelan'+(p.id?'; si cambiás los pisos o equipos, se actualiza la lista de la tarea abierta este mes, sin perder lo marcado':'')+'.</p>';
+ '<p class="muted small">Si marcás el mes en curso, la tarea se crea al guardar. Las tareas ya creadas no se cancelan'+(p.id?'; si cambiás el plazo, los pisos o los equipos, también se actualiza la tarea abierta este mes, sin perder lo marcado':'')+'.</p>';
 };
 const annualBody=(b,form)=>{
  const meses=[...form.querySelectorAll('input[name="mes"]:checked')].map(x=>Number(x.value));
@@ -118,7 +121,9 @@ const annualBody=(b,form)=>{
  const pisos=[...form.querySelectorAll('input[name="piso"]:checked')].map(x=>x.value);
  const equipos=[...form.querySelectorAll('input[name="equipo"]:checked')].map(x=>x.value).concat(String(b.equipo_otro||'').split(',').map(x=>x.trim()).filter(Boolean));
  if(equipos.length&&!pisos.length)throw Error('Elegí en qué pisos se revisan esos equipos');
- return {titulo:b.titulo,meses,pisos,equipos,instrucciones:b.instrucciones,...(b.activo===undefined?{}:{activo:b.activo==='true'})};
+ const dia_desde=Number(b.dia_desde),dia_hasta=Number(b.dia_hasta);
+ if(dia_desde>dia_hasta)throw Error('El plazo termina antes de empezar: revisá los días');
+ return {titulo:b.titulo,meses,dia_desde,dia_hasta,pisos,equipos,instrucciones:b.instrucciones,...(b.activo===undefined?{}:{activo:b.activo==='true'})};
 };
 OS.actions.newAnnual=async()=>{
  requireManager();

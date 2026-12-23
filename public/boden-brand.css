@@ -198,6 +198,7 @@ h1{font-size:clamp(27px,2.9vw,37px);font-weight:400;line-height:1.25;letter-spac
 .item-tab.active small{color:#e4dbd0}
 .room-chip small{display:block;font-size:11px}
 .room-chip.part{background:#f6ecd2;border-color:#cdb270;color:#6b5418}
+.field-note{grid-column:1/-1;margin:-4px 0 0}
 .annual-edit{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .annual-edit small{color:#8a6a45;font-size:11px;text-decoration:underline;text-underline-offset:3px}
 .annual-edit:hover span{text-decoration:underline;text-underline-offset:3px}

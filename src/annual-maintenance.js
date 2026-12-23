@@ -3,7 +3,7 @@
 const { randomUUID } = require('node:crypto');
 const { pool } = require('./db');
 const { notify, audit } = require('./notifications');
-const { ANNUAL_PLAN, MONTHS } = require('./annual-plan');
+const { ANNUAL_PLAN, MONTHS, taskWindow } = require('./annual-plan');
 const { syncChecklist, ROOMS_TOTAL, ROOMS_DONE } = require('./room-checklist');
 
 async function seedAnnualPlan(client = pool) {
@@ -42,12 +42,13 @@ async function syncAnnualMaintenance() {
         await client.query('ROLLBACK');
         continue;
       }
+      const plazo = taskWindow(plan, anio, mes);
       const created = await client.query(
-        `INSERT INTO alertas(numero,titulo,descripcion,prioridad,estado,vence_at)
-         VALUES(nextval('alerta_numero_seq'),$1,$2,'media','nueva',
-           ((make_date($3,$4,1)+interval '1 month') AT TIME ZONE 'America/Argentina/Cordoba'))
+        `INSERT INTO alertas(numero,titulo,descripcion,prioridad,estado,inicia_el,vence_at)
+         VALUES(nextval('alerta_numero_seq'),$1,$2,'media','nueva',$3::date,
+           (($4::date+time '23:59') AT TIME ZONE 'America/Argentina/Cordoba'))
          RETURNING id,numero,titulo`,
-        [plan.titulo, `Plan anual Böden · ${MONTHS[mes - 1]} ${anio}. Asignar responsable y documentar el trabajo con evidencia.${plan.instrucciones ? `\n\nInstrucciones:\n${plan.instrucciones}` : ''}`, anio, mes]
+        [plan.titulo, `Plan anual Böden · ${MONTHS[mes - 1]} ${anio}. Asignar responsable y documentar el trabajo con evidencia.${plan.instrucciones ? `\n\nInstrucciones:\n${plan.instrucciones}` : ''}`, plazo.from, plazo.to]
       );
       alerta = created.rows[0];
       await client.query('UPDATE mantenimiento_anual_ejecuciones SET alerta_id=$1 WHERE id=$2', [alerta.id, occurrence.rows[0].id]);
@@ -79,7 +80,7 @@ async function listAnnualPlan(year) {
     ? Number(year)
     : Number(new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: 'America/Argentina/Cordoba' }).format(new Date()));
   const result = await pool.query(
-    `SELECT p.id,p.clave,p.titulo,p.meses,p.instrucciones,p.activo,p.pisos,p.equipos,
+    `SELECT p.id,p.clave,p.titulo,p.meses,p.instrucciones,p.activo,p.pisos,p.equipos,p.dia_desde,p.dia_hasta,
       COALESCE(json_agg(json_build_object('mes',e.mes,'alerta_id',e.alerta_id,'estado',a.estado,'numero',a.numero,
         'total',${ROOMS_TOTAL},'hechos',${ROOMS_DONE})
         ORDER BY e.mes) FILTER (WHERE e.id IS NOT NULL),'[]'::json) AS ejecuciones
@@ -97,9 +98,9 @@ async function createAnnualPlan(value, userId) {
   try {
     await client.query('BEGIN');
     const result = await client.query(
-      `INSERT INTO mantenimiento_anual(clave,titulo,meses,instrucciones,activo,pisos,equipos)
-       VALUES($1,$2,$3::smallint[],$4,$5,$6::text[],$7::text[]) RETURNING *`,
-      [`manual-${randomUUID()}`, value.titulo, value.meses, value.instrucciones || '', value.activo ?? true, value.pisos || [], value.equipos || []]
+      `INSERT INTO mantenimiento_anual(clave,titulo,meses,instrucciones,activo,pisos,equipos,dia_desde,dia_hasta)
+       VALUES($1,$2,$3::smallint[],$4,$5,$6::text[],$7::text[],$8,$9) RETURNING *`,
+      [`manual-${randomUUID()}`, value.titulo, value.meses, value.instrucciones || '', value.activo ?? true, value.pisos || [], value.equipos || [], value.dia_desde ?? 1, value.dia_hasta ?? 31]
     );
     const plan = result.rows[0];
     await audit(client, 'mantenimiento_anual', plan.id, 'actividad_creada', userId, value);
@@ -113,7 +114,7 @@ async function createAnnualPlan(value, userId) {
   }
 }
 
-// Las tareas ya generadas no se tocan, salvo la lista de habitaciones de la que
+// Las tareas ya generadas no se tocan, salvo el plazo y la lista de habitaciones de la que
 // está abierta este mes, que acompaña los pisos y equipos elegidos sin perder lo marcado.
 async function updateAnnualPlan(planId, value, userId) {
   const client = await pool.connect();
@@ -127,20 +128,32 @@ async function updateAnnualPlan(planId, value, userId) {
     }
     const next = { ...before, ...value };
     const result = await client.query(
-      `UPDATE mantenimiento_anual SET titulo=$1,meses=$2::smallint[],instrucciones=$3,activo=$4,pisos=$5::text[],equipos=$6::text[]
-       WHERE id=$7 RETURNING *`,
-      [next.titulo, next.meses, next.instrucciones, next.activo, next.pisos, next.equipos, planId]
+      `UPDATE mantenimiento_anual SET titulo=$1,meses=$2::smallint[],instrucciones=$3,activo=$4,pisos=$5::text[],equipos=$6::text[],dia_desde=$7,dia_hasta=$8
+       WHERE id=$9 RETURNING *`,
+      [next.titulo, next.meses, next.instrucciones, next.activo, next.pisos, next.equipos, next.dia_desde, next.dia_hasta, planId]
     );
     const listKey = plan => JSON.stringify([[...plan.pisos].sort(), [...plan.equipos].sort()]);
-    if (listKey(next) !== listKey(before)) {
+    const listChanged = listKey(next) !== listKey(before);
+    const windowChanged = next.dia_desde !== before.dia_desde || next.dia_hasta !== before.dia_hasta;
+    if (listChanged || windowChanged) {
       const open = await client.query(
-        `SELECT a.id FROM mantenimiento_anual_ejecuciones e JOIN alertas a ON a.id=e.alerta_id
+        `SELECT a.id,e.anio,e.mes FROM mantenimiento_anual_ejecuciones e JOIN alertas a ON a.id=e.alerta_id
          WHERE e.plan_id=$1 AND a.estado IN ('nueva','asignada','en_proceso')
            AND make_date(e.anio,e.mes,1)=date_trunc('month',now() AT TIME ZONE 'America/Argentina/Cordoba')::date
          FOR UPDATE OF a`,
         [planId]
       );
-      for (const row of open.rows) await syncChecklist(client, row.id, next.pisos, next.equipos);
+      for (const row of open.rows) {
+        if (listChanged) await syncChecklist(client, row.id, next.pisos, next.equipos);
+        if (windowChanged) {
+          const plazo = taskWindow(next, row.anio, row.mes);
+          await client.query(
+            `UPDATE alertas SET inicia_el=$2::date,
+               vence_at=(($3::date+time '23:59') AT TIME ZONE 'America/Argentina/Cordoba') WHERE id=$1`,
+            [row.id, plazo.from, plazo.to]
+          );
+        }
+      }
     }
     const antes = Object.fromEntries(Object.keys(value).map(k => [k, before[k]]));
     await audit(client, 'mantenimiento_anual', planId, 'actividad_editada', userId, { antes, despues: value });

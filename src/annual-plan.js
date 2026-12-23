@@ -52,6 +52,12 @@ function validateAnnualPlan(body, { partial = false } = {}) {
     value.equipos = [...seen.values()];
     if (value.equipos.length && value.pisos && !value.pisos.length) return { ok: false, error: 'Elegí en qué pisos se revisan esos equipos' };
   }
+  if (b.dia_desde !== undefined || b.dia_hasta !== undefined) {
+    const desde = Number(b.dia_desde), hasta = Number(b.dia_hasta);
+    if (![desde, hasta].every(d => Number.isInteger(d) && d >= 1 && d <= 31)) return { ok: false, error: 'Los días del plazo van del 1 al 31' };
+    if (desde > hasta) return { ok: false, error: 'El plazo termina antes de empezar: revisá los días' };
+    Object.assign(value, { dia_desde: desde, dia_hasta: hasta });
+  }
   if (b.activo !== undefined) {
     if (typeof b.activo !== 'boolean') return { ok: false, error: 'Estado inválido' };
     value.activo = b.activo;
@@ -60,5 +66,12 @@ function validateAnnualPlan(body, { partial = false } = {}) {
   return { ok: true, value };
 }
 
-module.exports = { ANNUAL_PLAN, MONTHS, validateAnnualPlan };
+// Fechas reales del plazo en un mes dado, recortadas al último día del mes.
+function taskWindow(plan, year, month) {
+  const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const date = day => `${year}-${String(month).padStart(2, '0')}-${String(Math.min(day, last)).padStart(2, '0')}`;
+  return { from: date(plan.dia_desde), to: date(plan.dia_hasta) };
+}
+
+module.exports = { taskWindow, ANNUAL_PLAN, MONTHS, validateAnnualPlan };
 
