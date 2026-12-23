@@ -40,6 +40,18 @@ function validateAnnualPlan(body, { partial = false } = {}) {
     if (!Array.isArray(b.pisos) || !b.pisos.every(isFloor)) return { ok: false, error: 'Hay un piso inválido' };
     value.pisos = [...new Set(b.pisos)];
   }
+  if (b.equipos !== undefined) {
+    if (!Array.isArray(b.equipos)) return { ok: false, error: 'Lista de equipos inválida' };
+    const seen = new Map();
+    for (const item of b.equipos) {
+      const name = String(item ?? '').trim().replace(/\s+/g, ' ');
+      if (name.length < 2 || name.length > 60) return { ok: false, error: 'Cada equipo debe tener entre 2 y 60 caracteres' };
+      if (!seen.has(name.toLowerCase())) seen.set(name.toLowerCase(), name);
+    }
+    if (seen.size > 12) return { ok: false, error: 'Podés elegir hasta 12 equipos por actividad' };
+    value.equipos = [...seen.values()];
+    if (value.equipos.length && value.pisos && !value.pisos.length) return { ok: false, error: 'Elegí en qué pisos se revisan esos equipos' };
+  }
   if (b.activo !== undefined) {
     if (typeof b.activo !== 'boolean') return { ok: false, error: 'Estado inválido' };
     value.activo = b.activo;

@@ -20,7 +20,7 @@ test('solo el responsable o la jefatura marcan habitaciones de una tarea en curs
 
 test('el técnico no cierra una tarea parcial y la jefatura sí puede', () => {
   const partial = { estado: 'en_proceso', asignado_a: 7, lugares_total: 28, lugares_hechos: 12 };
-  assert.match(validateTransition(tecnico, partial, 'resuelta', evidence).error, /Faltan 16 habitaciones/);
+  assert.match(validateTransition(tecnico, partial, 'resuelta', evidence).error, /Faltan completar 16 habitaciones/);
   assert.equal(validateTransition(jefe, partial, 'resuelta', evidence).ok, true);
   assert.equal(validateTransition(tecnico, { ...partial, lugares_hechos: 28 }, 'resuelta', evidence).ok, true);
 });
@@ -29,4 +29,12 @@ test('la actividad anual acepta solo pisos del hotel', () => {
   assert.deepEqual(validateAnnualPlan({ pisos: ['primer_piso', 'primer_piso'] }, { partial: true }).value, { pisos: ['primer_piso'] });
   assert.deepEqual(validateAnnualPlan({ pisos: [] }, { partial: true }).value, { pisos: [] });
   assert.equal(validateAnnualPlan({ pisos: ['terraza'] }, { partial: true }).ok, false);
+});
+
+test('los equipos se limpian, no se repiten y necesitan un piso', () => {
+  const check = body => validateAnnualPlan(body, { partial: true });
+  assert.deepEqual(check({ pisos: ['subsuelo'], equipos: [' Fancoil ', 'fancoil', 'Caja  fuerte'] }).value.equipos, ['Fancoil', 'Caja fuerte']);
+  assert.equal(check({ pisos: [], equipos: ['Fancoil'] }).ok, false);
+  assert.equal(check({ equipos: ['x'] }).ok, false);
+  assert.deepEqual(check({ equipos: [] }).value, { equipos: [] });
 });

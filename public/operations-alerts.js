@@ -32,34 +32,56 @@
      return call('/alertas',{titulo:b.titulo,prioridad:b.prioridad,ubicacion_id:Number(b.ubicacion_id),categoria_id:b.categoria_id?Number(b.categoria_id):null,equipo_id:b.equipo_id?Number(b.equipo_id):null,descripcion:b.descripcion,foto,vip:b.vip==='true'});
    },'Registrar incidencia');
  };
- // Avance por habitación: el responsable toca cada una a medida que la termina.
- const progress=list=>{const done=list.filter(x=>x.hecho_at).length;return {done,total:list.length,text:done+' de '+list.length+' habitaciones'+(done===list.length?' · completo':done?' · parcial':'')};};
+ // Avance por habitación: el responsable elige el equipo y toca cada habitación que termina.
+ let openTask=null,activeItem=null; // activeItem null = toda la habitación
+ const itemName=x=>x||'General';
+ const itemsOf=a=>[...new Set((a.lugares||[]).map(x=>x.equipo||''))].sort((x,y)=>x.localeCompare(y,'es'));
+ // Agrupa los renglones por habitación, para un equipo o para todos (item null).
+ const roomsOf=(a,item=null)=>{
+   const rooms=new Map();
+   (a.lugares||[]).filter(x=>item===null||(x.equipo||'')===item).forEach(x=>{if(!rooms.has(x.ubicacion_id))rooms.set(x.ubicacion_id,{...x,rows:[]});rooms.get(x.ubicacion_id).rows.push(x);});
+   return [...rooms.values()].map(r=>({...r,done:r.rows.filter(x=>x.hecho_at).length,complete:r.rows.every(x=>x.hecho_at)})).sort(OS.byPlace);
+ };
+ const completeCount=rooms=>rooms.filter(x=>x.complete).length;
  function checklist(a){
-   const list=[...(a.lugares||[])].sort(OS.byPlace);if(!list.length)return '';
-   const p=progress(list),canMark=['asignada','en_proceso'].includes(a.estado)&&(isManager()||(isMaint()&&Number(a.asignado_a)===Number(S.user.id)));
+   const all=roomsOf(a);if(!all.length)return '';
+   const items=itemsOf(a),many=items.length>1,rooms=many?roomsOf(a,activeItem):all,done=completeCount(all),started=all.some(x=>x.done);
+   const canMark=['asignada','en_proceso'].includes(a.estado)&&(isManager()||(isMaint()&&Number(a.asignado_a)===Number(S.user.id)));
    const chip=x=>{
-     const name=String(x.nombre).replace(/^habitación\s+/i,''),info=x.hecho_at?'Hecha por '+(x.hecho_nombre||'—')+' · '+fdate(x.hecho_at,true):'Pendiente';
-     return '<button type="button" class="room-chip'+(x.hecho_at?' done':'')+'" data-action="toggleRoom" data-id="'+E(a.id+':'+x.ubicacion_id)+'" aria-pressed="'+Boolean(x.hecho_at)+'" title="'+E(info)+'"'+(canMark?'':' disabled')+'>'+(x.hecho_at?'✓ ':'')+E(name)+'</button>';
+     const name=String(x.nombre).replace(/^habitación\s+/i,'');
+     const info=x.rows.map(r=>(many||r.equipo?itemName(r.equipo)+': ':'')+(r.hecho_at?'hecho por '+(r.hecho_nombre||'—')+' · '+fdate(r.hecho_at,true):'pendiente')).join('\n');
+     return '<button type="button" class="room-chip'+(x.complete?' done':x.done?' part':'')+'" data-action="toggleRoom" data-id="'+E(a.id+':'+x.ubicacion_id)+'" aria-pressed="'+x.complete+'" title="'+E(info)+'"'+(canMark?'':' disabled')+'>'+(x.complete?'✓ ':'')+E(name)+(x.done&&!x.complete?'<small>'+x.done+'/'+x.rows.length+'</small>':'')+'</button>';
    };
-   const groups=[...OS.floors,['','Otros']].map(f=>[f[1],list.filter(x=>(x.piso||'')===f[0])]).filter(g=>g[1].length);
-   return '<div class="overline section-label">AVANCE POR HABITACIÓN</div><div class="room-progress"><strong>'+E(p.text)+'</strong><progress max="'+p.total+'" value="'+p.done+'"></progress></div>'+
-     (canMark?'<p class="muted small">Tocá cada habitación cuando la termines. Se guarda al instante; si te equivocás, volvé a tocarla.</p>':a.estado==='nueva'?'<p class="muted small">Para marcar habitaciones, primero hay que tomar o asignar la tarea.</p>':'')+
-     groups.map(g=>'<div class="room-floor"><span>'+E(g[0])+'</span><small>'+g[1].filter(x=>x.hecho_at).length+' / '+g[1].length+'</small></div><div class="room-grid">'+g[1].map(chip).join('')+'</div>').join('');
+   const tab=(label,index,active,list)=>'<button type="button" class="item-tab'+(active?' active':'')+'" data-action="checkItem" data-id="'+index+'" aria-pressed="'+active+'">'+E(label)+'<small>'+completeCount(list)+'/'+list.length+'</small></button>';
+   const tabs=many?'<div class="item-tabs">'+items.map((x,i)=>tab(itemName(x),i,activeItem===x,roomsOf(a,x))).join('')+tab('Toda la habitación',-1,activeItem===null,all)+'</div>':'';
+   const target=!many?(items[0]||''):activeItem===null?'':itemName(activeItem);
+   const help=many&&activeItem===null?'Al tocar una habitación se marcan todos sus equipos juntos.':'Tocá cada habitación cuando termines'+(target?' con: '+target:'')+'.';
+   const groups=[...OS.floors,['','Otros']].map(f=>[f[1],rooms.filter(x=>(x.piso||'')===f[0])]).filter(g=>g[1].length);
+   return '<div class="overline section-label">AVANCE POR HABITACIÓN'+(!many&&items[0]?' · '+E(items[0]):'')+'</div><div class="room-progress"><strong>'+done+' de '+all.length+' habitaciones'+(done===all.length?' · completo':started?' · parcial':'')+'</strong><progress max="'+a.lugares.length+'" value="'+a.lugares.filter(x=>x.hecho_at).length+'"></progress></div>'+tabs+
+     (canMark?'<p class="muted small">'+E(help)+' Se guarda al instante; si te equivocás, volvé a tocarla.</p>':a.estado==='nueva'?'<p class="muted small">Para marcar habitaciones, primero hay que tomar o asignar la tarea.</p>':'')+
+     groups.map(g=>'<div class="room-floor"><span>'+E(g[0])+'</span><small>'+completeCount(g[1])+' / '+g[1].length+'</small></div><div class="room-grid">'+g[1].map(chip).join('')+'</div>').join('');
  }
- let openTask=null;
+ OS.actions.checkItem=async(index)=>{
+   const box=document.getElementById('room-checklist');if(!box||!openTask)return;
+   activeItem=Number(index)<0?null:itemsOf(openTask)[Number(index)];
+   box.innerHTML=checklist(openTask);box.querySelector('.item-tab.active')?.focus({preventScroll:true});
+ };
  OS.actions.toggleRoom=async(key)=>{
    const [id,place]=key.split(':'),a=openTask;if(!a||String(a.id)!==id)return;
-   const room=a.lugares.find(x=>String(x.ubicacion_id)===place),chip=document.querySelector('.room-chip[data-id="'+key+'"]');
+   const item=itemsOf(a).length>1?activeItem:null;
+   const room=roomsOf(a,item).find(x=>String(x.ubicacion_id)===place),chip=document.querySelector('.room-chip[data-id="'+key+'"]');
+   if(!room)return;
    if(chip)chip.disabled=true;
    let saved;
-   try{saved=await call('/alertas/'+id+'/lugares/'+place,{hecho:!room.hecho_at},'PATCH');}
+   try{saved=await call('/alertas/'+id+'/lugares/'+place,{hecho:!room.complete,...(item===null?{}:{equipo:item})},'PATCH');}
    catch(error){if(chip)chip.disabled=false;throw error;}
-   const started=a.estado!==saved.estado,p=progress(saved.lugares);
+   const started=a.estado!==saved.estado;
    Object.assign(a,{estado:saved.estado,lugares:saved.lugares});
    // La lista y el calendario de atrás quedan al día sin recargar la página.
+   const all=roomsOf(a),done=completeCount(all);
    const row=Array.isArray(S.data.alertas)?S.data.alertas.find(x=>String(x.id)===id):null;
-   if(row)Object.assign(row,{estado:saved.estado,lugares_hechos:p.done,lugares_total:p.total});
-   (S.data.planAnual?.plans||[]).forEach(plan=>(plan.ejecuciones||[]).forEach(x=>{if(String(x.alerta_id)===id)Object.assign(x,{estado:saved.estado,hechos:p.done,total:p.total});}));
+   if(row)Object.assign(row,{estado:saved.estado,lugares_hechos:done,lugares_total:all.length});
+   (S.data.planAnual?.plans||[]).forEach(plan=>(plan.ejecuciones||[]).forEach(x=>{if(String(x.alerta_id)===id)Object.assign(x,{estado:saved.estado,hechos:done,total:all.length});}));
    if(['alertas','preventivos'].includes(S.page))OS.filterView();
    const box=document.getElementById('room-checklist');if(!box||openTask!==a)return;
    if(started)return OS.actions.alertDetail(id);
@@ -68,6 +90,7 @@
  OS.actions.alertDetail=async(id)=>{
    const a=await api('/alertas/'+id);
    const history=await api('/alertas/'+id+'/historial');
+   if(String(openTask?.id)!==String(a.id)||(activeItem!==null&&!itemsOf(a).includes(activeItem)))activeItem=itemsOf(a)[0]??null;
    openTask=OS.openTask=a;
    const detail=(label,value)=>'<div class="detail"><small>'+E(label)+'</small><strong>'+e(value)+'</strong></div>';
    const notes=(history||[]).length?history.map(x=>

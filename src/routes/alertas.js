@@ -185,10 +185,10 @@ router.patch('/:id/asignar', auth, requireRole('jefe_mantenimiento', 'admin'), a
   res.json(upd);
 });
 
-// PATCH /api/alertas/:id/lugares/:lugar  { hecho }  (avance habitación por habitación)
+// PATCH /api/alertas/:id/lugares/:lugar  { hecho, equipo }  (sin equipo = toda la habitación)
 router.patch('/:id/lugares/:lugar', auth, requireRole('mantenimiento', 'jefe_mantenimiento', 'admin'), async (req, res) => {
-  const { hecho } = req.body || {};
-  if (![req.params.id, req.params.lugar].every(x => /^\d{1,9}$/.test(x)) || typeof hecho !== 'boolean') return res.status(400).json({ error: 'Datos inválidos' });
+  const { hecho, equipo } = req.body || {};
+  if (![req.params.id, req.params.lugar].every(x => /^\d{1,9}$/.test(x)) || typeof hecho !== 'boolean' || (equipo !== undefined && typeof equipo !== 'string')) return res.status(400).json({ error: 'Datos inválidos' });
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -203,18 +203,18 @@ router.patch('/:id/lugares/:lugar', auth, requireRole('mantenimiento', 'jefe_man
       `UPDATE alerta_lugares SET
          hecho_at=CASE WHEN $3 THEN COALESCE(hecho_at,now()) END,
          hecho_por=CASE WHEN $3 THEN COALESCE(hecho_por,$4::int) END
-       WHERE alerta_id=$1 AND ubicacion_id=$2`,
-      [alerta.id, req.params.lugar, hecho, req.user.id]
+       WHERE alerta_id=$1 AND ubicacion_id=$2 AND ($5::text IS NULL OR equipo=$5)`,
+      [alerta.id, req.params.lugar, hecho, req.user.id, equipo ?? null]
     );
     if (!mark.rowCount) {
       await client.query('ROLLBACK');
-      return res.status(404).json({ error: 'Esa habitación no es parte de la tarea' });
+      return res.status(404).json({ error: 'Esa habitación o equipo no es parte de la tarea' });
     }
     if (hecho && alerta.estado === 'asignada') {
       await client.query("UPDATE alertas SET estado='en_proceso' WHERE id=$1", [alerta.id]);
       await registrarHistorial(alerta.id, 'Trabajo iniciado', req.user.id, 'Al marcar la primera habitación', client);
     }
-    await audit(client, 'alerta', alerta.id, hecho ? 'habitacion_marcada' : 'habitacion_desmarcada', req.user.id, { ubicacion_id: Number(req.params.lugar) });
+    await audit(client, 'alerta', alerta.id, hecho ? 'habitacion_marcada' : 'habitacion_desmarcada', req.user.id, { ubicacion_id: Number(req.params.lugar), equipo: equipo ?? null });
     const lugares = await listChecklist(client, alerta.id);
     await client.query('COMMIT');
     res.json({ estado: hecho ? 'en_proceso' : alerta.estado, lugares });

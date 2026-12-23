@@ -19,7 +19,7 @@ function annualCalendar(data){
  const plans=(data?.plans||[]).filter(plan=>manager||plan.activo),active=plans.filter(plan=>plan.activo).length;
  if(!data||(!plans.length&&!manager))return '';
  const currentMonth=Number(new Intl.DateTimeFormat('en',{month:'numeric',timeZone:'America/Argentina/Cordoba'}).format(new Date()));
- const rows=plans.map(plan=>'<div class="annual-row'+(plan.activo?'':' paused')+'"><div class="annual-task">'+(manager?'<button class="annual-edit" data-action="editAnnual" data-id="'+E(plan.id)+'" title="Editar actividad"><span>'+E(plan.titulo)+(plan.activo?'':' <em>Pausada</em>')+(plan.pisos?.length?'<i>'+E(OS.floors.filter(f=>plan.pisos.includes(f[0])).map(f=>f[1]).join(' · '))+'</i>':'')+'</span><small>Editar</small></button>':E(plan.titulo))+'</div>'+months.map((month,index)=>{
+ const rows=plans.map(plan=>'<div class="annual-row'+(plan.activo?'':' paused')+'"><div class="annual-task">'+(manager?'<button class="annual-edit" data-action="editAnnual" data-id="'+E(plan.id)+'" title="Editar actividad"><span>'+E(plan.titulo)+(plan.activo?'':' <em>Pausada</em>')+(plan.pisos?.length?'<i>'+E([OS.floors.filter(f=>plan.pisos.includes(f[0])).map(f=>f[1]).join(' · '),(plan.equipos||[]).join(', ')].filter(Boolean).join(' — '))+'</i>':'')+'</span><small>Editar</small></button>':E(plan.titulo))+'</div>'+months.map((month,index)=>{
    const number=index+1,scheduled=(plan.meses||[]).includes(number),execution=(plan.ejecuciones||[]).find(x=>Number(x.mes)===number);
    if(!execution&&(!scheduled||!plan.activo))return '<div class="annual-cell'+(number===currentMonth?' current':'')+'"></div>';
    const state=execution?.estado||'',symbol=state==='cerrada'?'✓':state==='resuelta'?'R':state?'!':'•';

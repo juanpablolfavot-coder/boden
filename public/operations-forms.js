@@ -97,21 +97,28 @@ OS.actions.finishPreventive=async(id)=>{
   return post('/preventivos/'+id+'/completar',{...b,foto});
  },'Enviar a supervisión');
 };
+// Sugerencias iniciales; se suman solas las que se escriban en otras actividades.
+const ROOM_ITEMS=['Fancoil','Cerradura','Termostato','Iluminación','Grifería y ducha','Inodoro','Televisor','Frigobar','Caja fuerte'];
 const annualFields=(places,p={})=>{
+ const chosenItems=arr(p.equipos),known=new Map();
+ [...ROOM_ITEMS,...arr(S.data.planAnual?.plans).flatMap(x=>arr(x.equipos)),...chosenItems].forEach(x=>{if(!known.has(x.toLowerCase())||chosenItems.includes(x))known.set(x.toLowerCase(),x);});
  const months=S.data.planAnual?.months||[],chosen=arr(p.meses).map(Number),pisos=arr(p.pisos);
  const roomsIn=floor=>arr(places).filter(x=>x.tipo==='habitacion'&&x.piso===floor).length;
  return grid(field('Actividad *','titulo','text',p.titulo||'','required minlength="3" maxlength="180"',true),
  '<fieldset class="field span2 month-picker"><legend>Meses programados *</legend><div>'+months.map((m,i)=>'<label><input type="checkbox" name="mes" value="'+(i+1)+'"'+(chosen.includes(i+1)?' checked':'')+'><span>'+E(m)+'</span></label>').join('')+'</div></fieldset>',
  '<fieldset class="field span2 month-picker floor-picker"><legend>¿Se hace habitación por habitación? (opcional)</legend><div>'+OS.floors.map(f=>'<label><input type="checkbox" name="piso" value="'+f[0]+'"'+(pisos.includes(f[0])?' checked':'')+'><span>'+E(f[1])+'<small>'+roomsIn(f[0])+' habitaciones</small></span></label>').join('')+'</div><p class="muted small">Elegí los pisos y el responsable va marcando cada habitación terminada. Sin pisos, es una sola tarea general.</p></fieldset>',
+ '<fieldset class="field span2 month-picker"><legend>¿Qué equipos se hacen en cada habitación? (opcional)</legend><div>'+[...known.values()].map(x=>'<label><input type="checkbox" name="equipo" value="'+E(x)+'"'+(chosenItems.includes(x)?' checked':'')+'><span>'+E(x)+'</span></label>').join('')+'</div><input class="other-item" name="equipo_otro" placeholder="Otro equipo (si son varios, separalos con comas)" aria-label="Otro equipo"></fieldset>',
  textarea('Instrucciones (se copian en cada tarea nueva)','instrucciones',p.instrucciones||''),
  p.id?select('Estado','activo',[['true','Activa'],['false','Pausada (no genera tareas)']],String(p.activo),true):'')+
- '<p class="muted small">Si marcás el mes en curso, la tarea se crea al guardar. Las tareas ya creadas no se cancelan'+(p.id?'; si cambiás los pisos, se actualiza la lista de habitaciones de la tarea abierta este mes, sin perder lo marcado':'')+'.</p>';
+ '<p class="muted small">Si marcás el mes en curso, la tarea se crea al guardar. Las tareas ya creadas no se cancelan'+(p.id?'; si cambiás los pisos o equipos, se actualiza la lista de la tarea abierta este mes, sin perder lo marcado':'')+'.</p>';
 };
 const annualBody=(b,form)=>{
  const meses=[...form.querySelectorAll('input[name="mes"]:checked')].map(x=>Number(x.value));
  if(!meses.length)throw Error('Marcá al menos un mes');
  const pisos=[...form.querySelectorAll('input[name="piso"]:checked')].map(x=>x.value);
- return {titulo:b.titulo,meses,pisos,instrucciones:b.instrucciones,...(b.activo===undefined?{}:{activo:b.activo==='true'})};
+ const equipos=[...form.querySelectorAll('input[name="equipo"]:checked')].map(x=>x.value).concat(String(b.equipo_otro||'').split(',').map(x=>x.trim()).filter(Boolean));
+ if(equipos.length&&!pisos.length)throw Error('Elegí en qué pisos se revisan esos equipos');
+ return {titulo:b.titulo,meses,pisos,equipos,instrucciones:b.instrucciones,...(b.activo===undefined?{}:{activo:b.activo==='true'})};
 };
 OS.actions.newAnnual=async()=>{
  requireManager();
@@ -277,8 +284,8 @@ const alterAlert=(name,state)=>OS.actions[name]=async(id)=>{
 };
 alterAlert('alertStart','en_proceso');alterAlert('alertClose','cerrada');alterAlert('alertReject','rechazar');alterAlert('alertReopen','reabrir');
 OS.actions.alertResolve=async(id)=>{
- const task=String(OS.openTask?.id)===String(id)?OS.openTask:null,missing=arr(task?.lugares).filter(x=>!x.hecho_at).length;
- const text=missing===1?'Falta 1 habitación por marcar':'Faltan '+missing+' habitaciones por marcar';
+ const task=String(OS.openTask?.id)===String(id)?OS.openTask:null,missing=new Set(arr(task?.lugares).filter(x=>!x.hecho_at).map(x=>x.ubicacion_id)).size;
+ const text=missing===1?'Falta completar 1 habitación':'Faltan completar '+missing+' habitaciones';
  if(missing&&!isManager())throw Error(text);
  OS.close();
  modal('Enviar a verificación',(missing?'<p class="red-text">'+text+'. Si seguís, la tarea se envía incompleta.</p>':'')+grid(

@@ -72,6 +72,18 @@ CREATE TABLE IF NOT EXISTS alerta_lugares (
   PRIMARY KEY(alerta_id, ubicacion_id)
 );
 
+-- Equipos a revisar en cada habitación (Fancoil, cerradura...). Cada renglón de
+-- alerta_lugares es una habitación + un equipo; '' = la habitación en general.
+ALTER TABLE mantenimiento_anual ADD COLUMN IF NOT EXISTS equipos TEXT[] NOT NULL DEFAULT '{}';
+ALTER TABLE alerta_lugares ADD COLUMN IF NOT EXISTS equipo TEXT NOT NULL DEFAULT '';
+DO $$ BEGIN
+  IF (SELECT cardinality(conkey) FROM pg_constraint
+      WHERE conrelid='alerta_lugares'::regclass AND contype='p') = 2 THEN
+    ALTER TABLE alerta_lugares DROP CONSTRAINT alerta_lugares_pkey;
+    ALTER TABLE alerta_lugares ADD CONSTRAINT alerta_lugares_pkey PRIMARY KEY(alerta_id,ubicacion_id,equipo);
+  END IF;
+END $$;
+
 CREATE TABLE IF NOT EXISTS mantenimiento_anual_ejecuciones (
   id BIGSERIAL PRIMARY KEY,
   plan_id BIGINT NOT NULL REFERENCES mantenimiento_anual(id) ON DELETE CASCADE,
