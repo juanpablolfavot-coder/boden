@@ -176,7 +176,20 @@ h1{font-size:clamp(27px,2.9vw,37px);font-weight:400;line-height:1.25;letter-spac
 .floor-group summary span{margin-left:auto;color:#817568;font-size:12px}
 .room-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(58px,1fr));gap:8px;padding:2px 0 14px}
 .room-chip{min-height:40px;padding:6px;border:1px solid #e4dbd0;background:#fffefa;color:#4a4037;font:inherit;font-size:13px;cursor:pointer;overflow-wrap:anywhere}
-.room-chip:hover{background:#f4ede4;border-color:#b79b78}
+@media(hover:hover){.room-chip:not(.done):hover{background:#f4ede4;border-color:#b79b78}}
+.annual-edit i{display:block;margin-top:3px;color:#8d8174;font-size:11px;font-style:normal;font-weight:400}
+.annual-mark.partial{width:auto;min-width:21px;padding:0 7px;border-radius:11px;white-space:nowrap}
+.annual-legend .annual-mark.partial{width:auto}
+.floor-picker small{display:block;margin-top:2px;color:#817568;font-size:11px}
+.floor-picker p{margin:8px 0 0}
+.room-progress{display:flex;align-items:center;gap:14px;margin-bottom:8px;font-size:14px;color:#4a4037}
+.room-progress strong{font-weight:500;white-space:nowrap}
+.room-progress progress{flex:1;min-width:60px;height:8px;accent-color:#376543}
+.room-floor{display:flex;justify-content:space-between;margin:14px 0 8px;font-size:13px;color:#4a4037}
+.room-floor small{color:#817568;font-size:12px}
+.room-chip.done{background:#d9e8dc;border-color:#8fb39a;color:#2c5538}
+.room-chip:disabled{cursor:default}
+.room-chip:disabled:not(.done){background:#f7f3ee;color:#817568}
 .annual-edit{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .annual-edit small{color:#8a6a45;font-size:11px;text-decoration:underline;text-underline-offset:3px}
 .annual-edit:hover span{text-decoration:underline;text-underline-offset:3px}

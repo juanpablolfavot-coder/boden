@@ -1,5 +1,7 @@
 'use strict';
 
+const { isFloor } = require('./hotel-floors');
+
 // Calendario entregado por Böden. Los meses son 1=enero ... 12=diciembre.
 const ANNUAL_PLAN = Object.freeze([
   { key: 'generador', title: 'Mantenimiento del generador', months: [3] },
@@ -34,6 +36,10 @@ function validateAnnualPlan(body, { partial = false } = {}) {
     value.meses = meses;
   }
   if (b.instrucciones !== undefined) value.instrucciones = String(b.instrucciones ?? '').trim().slice(0, 3000);
+  if (b.pisos !== undefined) {
+    if (!Array.isArray(b.pisos) || !b.pisos.every(isFloor)) return { ok: false, error: 'Hay un piso inválido' };
+    value.pisos = [...new Set(b.pisos)];
+  }
   if (b.activo !== undefined) {
     if (typeof b.activo !== 'boolean') return { ok: false, error: 'Estado inválido' };
     value.activo = b.activo;

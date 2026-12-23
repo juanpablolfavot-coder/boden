@@ -8,6 +8,8 @@ function validateTransition(user,alert,action,evidence={}){
  if(!transitions[action].includes(alert.estado))return{ok:false,status:409,error:`No se puede ejecutar ${action} desde ${alert.estado}`};
  if(['aprobar','rechazar','cancelada','reabrir'].includes(action)&&!isManager(user.rol))return{ok:false,status:403,error:'Solo supervisión puede verificar o cancelar'};
  if(['en_proceso','pausar','resuelta'].includes(action)&&!canWorkOnAlert(user,alert))return{ok:false,status:403,error:'La tarea debe estar asignada a este técnico'};
+ const missing=Number(alert.lugares_total||0)-Number(alert.lugares_hechos||0);
+ if(action==='resuelta'&&missing>0&&!isManager(user.rol))return{ok:false,status:409,error:missing===1?"Falta 1 habitación por marcar":`Faltan ${missing} habitaciones por marcar`};
  if(action==='resuelta'){const note=String(evidence.nota||'').trim(),hasPhoto=typeof evidence.foto==='string'&&evidence.foto.startsWith('data:image/');if(note.length<5)return{ok:false,status:400,error:'Documentá el trabajo realizado y el resultado'};if(!hasPhoto)return{ok:false,status:400,error:'Adjuntá una fotografía como evidencia del trabajo'};}
  if(action==='rechazar'&&String(evidence.nota||'').trim().length<5)return{ok:false,status:400,error:'Indicá el motivo del rechazo'};
  return{ok:true};

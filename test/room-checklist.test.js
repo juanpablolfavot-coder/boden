@@ -1,0 +1,32 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { validateMark } = require('../src/room-checklist');
+const { validateTransition } = require('../src/maintenance-policy');
+const { validateAnnualPlan } = require('../src/annual-plan');
+
+const tecnico = { id: 7, rol: 'mantenimiento' };
+const jefe = { id: 1, rol: 'jefe_mantenimiento' };
+const evidence = { nota: 'Filtros limpios', foto: 'data:image/png;base64,x' };
+
+test('solo el responsable o la jefatura marcan habitaciones de una tarea en curso', () => {
+  assert.equal(validateMark(tecnico, { estado: 'en_proceso', asignado_a: 7 }).ok, true);
+  assert.equal(validateMark(jefe, { estado: 'asignada', asignado_a: 7 }).ok, true);
+  assert.equal(validateMark(tecnico, { estado: 'en_proceso', asignado_a: 8 }).status, 403);
+  assert.equal(validateMark(jefe, { estado: 'nueva' }).status, 409);
+  assert.equal(validateMark(jefe, { estado: 'cerrada', asignado_a: 7 }).status, 409);
+});
+
+test('el técnico no cierra una tarea parcial y la jefatura sí puede', () => {
+  const partial = { estado: 'en_proceso', asignado_a: 7, lugares_total: 28, lugares_hechos: 12 };
+  assert.match(validateTransition(tecnico, partial, 'resuelta', evidence).error, /Faltan 16 habitaciones/);
+  assert.equal(validateTransition(jefe, partial, 'resuelta', evidence).ok, true);
+  assert.equal(validateTransition(tecnico, { ...partial, lugares_hechos: 28 }, 'resuelta', evidence).ok, true);
+});
+
+test('la actividad anual acepta solo pisos del hotel', () => {
+  assert.deepEqual(validateAnnualPlan({ pisos: ['primer_piso', 'primer_piso'] }, { partial: true }).value, { pisos: ['primer_piso'] });
+  assert.deepEqual(validateAnnualPlan({ pisos: [] }, { partial: true }).value, { pisos: [] });
+  assert.equal(validateAnnualPlan({ pisos: ['terraza'] }, { partial: true }).ok, false);
+});

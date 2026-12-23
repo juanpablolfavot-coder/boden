@@ -4,6 +4,7 @@ const { auth, requireRole } = require('../auth');
 const { maintenanceUserIds } = require('../push');
 const { notify, audit } = require('../notifications');
 const { validateTransition } = require('../maintenance-policy');
+const { PROGRESS_COLUMNS, listChecklist, validateMark } = require('../room-checklist');
 
 const router = express.Router();
 
@@ -21,7 +22,7 @@ const SELECT_ALERTA = `
          ua.nombre AS asignado_nombre,
          e.nombre AS equipo_nombre,
          e.codigo AS equipo_codigo,
-         uv.nombre AS verificado_nombre
+         uv.nombre AS verificado_nombre,${PROGRESS_COLUMNS}
   FROM alertas a
   LEFT JOIN categorias c  ON c.id = a.categoria_id
   LEFT JOIN ubicaciones u ON u.id = a.ubicacion_id
@@ -125,6 +126,7 @@ router.get('/:id', auth, async (req, res) => {
     [req.params.id]
   );
   alerta.adjuntos = adj.rows;
+  alerta.lugares = alerta.lugares_total ? await listChecklist(pool, alerta.id) : [];
   res.json(alerta);
 });
 
@@ -181,6 +183,48 @@ router.patch('/:id/asignar', auth, requireRole('jefe_mantenimiento', 'admin'), a
     url: '/',
   });
   res.json(upd);
+});
+
+// PATCH /api/alertas/:id/lugares/:lugar  { hecho }  (avance habitación por habitación)
+router.patch('/:id/lugares/:lugar', auth, requireRole('mantenimiento', 'jefe_mantenimiento', 'admin'), async (req, res) => {
+  const { hecho } = req.body || {};
+  if (![req.params.id, req.params.lugar].every(x => /^\d{1,9}$/.test(x)) || typeof hecho !== 'boolean') return res.status(400).json({ error: 'Datos inválidos' });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const alerta = (await client.query('SELECT * FROM alertas WHERE id=$1 FOR UPDATE', [req.params.id])).rows[0];
+    const check = alerta ? validateMark(req.user, alerta) : { ok: false, status: 404, error: 'No encontrada' };
+    if (!check.ok) {
+      await client.query('ROLLBACK');
+      return res.status(check.status).json({ error: check.error });
+    }
+    // Si ya estaba marcada se conserva quién y cuándo la hizo.
+    const mark = await client.query(
+      `UPDATE alerta_lugares SET
+         hecho_at=CASE WHEN $3 THEN COALESCE(hecho_at,now()) END,
+         hecho_por=CASE WHEN $3 THEN COALESCE(hecho_por,$4::int) END
+       WHERE alerta_id=$1 AND ubicacion_id=$2`,
+      [alerta.id, req.params.lugar, hecho, req.user.id]
+    );
+    if (!mark.rowCount) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Esa habitación no es parte de la tarea' });
+    }
+    if (hecho && alerta.estado === 'asignada') {
+      await client.query("UPDATE alertas SET estado='en_proceso' WHERE id=$1", [alerta.id]);
+      await registrarHistorial(alerta.id, 'Trabajo iniciado', req.user.id, 'Al marcar la primera habitación', client);
+    }
+    await audit(client, 'alerta', alerta.id, hecho ? 'habitacion_marcada' : 'habitacion_desmarcada', req.user.id, { ubicacion_id: Number(req.params.lugar) });
+    const lugares = await listChecklist(client, alerta.id);
+    await client.query('COMMIT');
+    res.json({ estado: hecho ? 'en_proceso' : alerta.estado, lugares });
+  } catch (e) {
+    await client.query('ROLLBACK');
+    console.error(e);
+    res.status(500).json({ error: 'No se pudo guardar el avance' });
+  } finally {
+    client.release();
+  }
 });
 
 // PATCH /api/alertas/:id/estado  (en_proceso | resuelta | cerrada | cancelada | reabrir)

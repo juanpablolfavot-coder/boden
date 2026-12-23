@@ -32,9 +32,43 @@
      return call('/alertas',{titulo:b.titulo,prioridad:b.prioridad,ubicacion_id:Number(b.ubicacion_id),categoria_id:b.categoria_id?Number(b.categoria_id):null,equipo_id:b.equipo_id?Number(b.equipo_id):null,descripcion:b.descripcion,foto,vip:b.vip==='true'});
    },'Registrar incidencia');
  };
+ // Avance por habitación: el responsable toca cada una a medida que la termina.
+ const progress=list=>{const done=list.filter(x=>x.hecho_at).length;return {done,total:list.length,text:done+' de '+list.length+' habitaciones'+(done===list.length?' · completo':done?' · parcial':'')};};
+ function checklist(a){
+   const list=[...(a.lugares||[])].sort(OS.byPlace);if(!list.length)return '';
+   const p=progress(list),canMark=['asignada','en_proceso'].includes(a.estado)&&(isManager()||(isMaint()&&Number(a.asignado_a)===Number(S.user.id)));
+   const chip=x=>{
+     const name=String(x.nombre).replace(/^habitación\s+/i,''),info=x.hecho_at?'Hecha por '+(x.hecho_nombre||'—')+' · '+fdate(x.hecho_at,true):'Pendiente';
+     return '<button type="button" class="room-chip'+(x.hecho_at?' done':'')+'" data-action="toggleRoom" data-id="'+E(a.id+':'+x.ubicacion_id)+'" aria-pressed="'+Boolean(x.hecho_at)+'" title="'+E(info)+'"'+(canMark?'':' disabled')+'>'+(x.hecho_at?'✓ ':'')+E(name)+'</button>';
+   };
+   const groups=[...OS.floors,['','Otros']].map(f=>[f[1],list.filter(x=>(x.piso||'')===f[0])]).filter(g=>g[1].length);
+   return '<div class="overline section-label">AVANCE POR HABITACIÓN</div><div class="room-progress"><strong>'+E(p.text)+'</strong><progress max="'+p.total+'" value="'+p.done+'"></progress></div>'+
+     (canMark?'<p class="muted small">Tocá cada habitación cuando la termines. Se guarda al instante; si te equivocás, volvé a tocarla.</p>':a.estado==='nueva'?'<p class="muted small">Para marcar habitaciones, primero hay que tomar o asignar la tarea.</p>':'')+
+     groups.map(g=>'<div class="room-floor"><span>'+E(g[0])+'</span><small>'+g[1].filter(x=>x.hecho_at).length+' / '+g[1].length+'</small></div><div class="room-grid">'+g[1].map(chip).join('')+'</div>').join('');
+ }
+ let openTask=null;
+ OS.actions.toggleRoom=async(key)=>{
+   const [id,place]=key.split(':'),a=openTask;if(!a||String(a.id)!==id)return;
+   const room=a.lugares.find(x=>String(x.ubicacion_id)===place),chip=document.querySelector('.room-chip[data-id="'+key+'"]');
+   if(chip)chip.disabled=true;
+   let saved;
+   try{saved=await call('/alertas/'+id+'/lugares/'+place,{hecho:!room.hecho_at},'PATCH');}
+   catch(error){if(chip)chip.disabled=false;throw error;}
+   const started=a.estado!==saved.estado,p=progress(saved.lugares);
+   Object.assign(a,{estado:saved.estado,lugares:saved.lugares});
+   // La lista y el calendario de atrás quedan al día sin recargar la página.
+   const row=Array.isArray(S.data.alertas)?S.data.alertas.find(x=>String(x.id)===id):null;
+   if(row)Object.assign(row,{estado:saved.estado,lugares_hechos:p.done,lugares_total:p.total});
+   (S.data.planAnual?.plans||[]).forEach(plan=>(plan.ejecuciones||[]).forEach(x=>{if(String(x.alerta_id)===id)Object.assign(x,{estado:saved.estado,hechos:p.done,total:p.total});}));
+   if(['alertas','preventivos'].includes(S.page))OS.filterView();
+   const box=document.getElementById('room-checklist');if(!box||openTask!==a)return;
+   if(started)return OS.actions.alertDetail(id);
+   box.innerHTML=checklist(a);box.querySelector('[data-id="'+key+'"]')?.focus({preventScroll:true});
+ };
  OS.actions.alertDetail=async(id)=>{
    const a=await api('/alertas/'+id);
    const history=await api('/alertas/'+id+'/historial');
+   openTask=OS.openTask=a;
    const detail=(label,value)=>'<div class="detail"><small>'+E(label)+'</small><strong>'+e(value)+'</strong></div>';
    const notes=(history||[]).length?history.map(x=>
      '<div class="activity"><div class="activity-symbol">'+I('clock')+'</div><div class="activity-main"><strong>'+e(x.evento)+'</strong><small>'+e(x.usuario_nombre||'Sistema')+' · '+date(x.created_at)+(x.nota?' · '+e(x.nota):'')+'</small></div></div>'
@@ -56,7 +90,7 @@
      detail('Asignado a',a.asignado_nombre||'Pendiente'),detail('Equipo',a.equipo_nombre?(a.equipo_codigo+' · '+a.equipo_nombre):'Sin asociar'),
      detail('Vence',a.vence_at?date(a.vence_at):'Sin plazo'),detail('Fecha',date(a.created_at)),
      ...(a.verificada_at?[detail('Verificó',a.verificado_nombre||'Supervisión'),detail('Resultado de revisión',a.verificacion_nota||'Aprobado')]:[])
-   ].join('')+'</div><div class="overline section-label">DESCRIPCIÓN</div><div class="detail-desc">'+e(humanText(a.descripcion))+'</div>'+
+   ].join('')+'</div><div class="overline section-label">DESCRIPCIÓN</div><div class="detail-desc">'+e(humanText(a.descripcion))+'</div><div id="room-checklist">'+checklist(a)+'</div>'+
     (gallery?'<div class="overline section-label">FOTOGRAFÍAS</div><div class="incident-gallery">'+gallery+'</div>':'')+
     '<div class="overline section-label">HISTORIAL DE LA INCIDENCIA</div><div class="incident-history">'+notes+'</div>'+actions,null);
  };

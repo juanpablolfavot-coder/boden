@@ -59,6 +59,19 @@ CREATE TABLE IF NOT EXISTS mantenimiento_anual (
   CHECK (meses <@ ARRAY[1,2,3,4,5,6,7,8,9,10,11,12]::SMALLINT[])
 );
 
+-- Pisos que se controlan habitación por habitación. Vacío = tarea general.
+ALTER TABLE mantenimiento_anual ADD COLUMN IF NOT EXISTS pisos TEXT[] NOT NULL DEFAULT '{}'
+  CHECK (pisos <@ ARRAY['subsuelo','planta_baja','primer_piso']::TEXT[]);
+
+-- Habitaciones a completar dentro de una tarea, con quién y cuándo marcó cada una.
+CREATE TABLE IF NOT EXISTS alerta_lugares (
+  alerta_id INTEGER NOT NULL REFERENCES alertas(id) ON DELETE CASCADE,
+  ubicacion_id INTEGER NOT NULL REFERENCES ubicaciones(id),
+  hecho_at TIMESTAMPTZ,
+  hecho_por INTEGER REFERENCES usuarios(id),
+  PRIMARY KEY(alerta_id, ubicacion_id)
+);
+
 CREATE TABLE IF NOT EXISTS mantenimiento_anual_ejecuciones (
   id BIGSERIAL PRIMARY KEY,
   plan_id BIGINT NOT NULL REFERENCES mantenimiento_anual(id) ON DELETE CASCADE,
